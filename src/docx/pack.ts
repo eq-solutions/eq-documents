@@ -27,8 +27,10 @@ export interface CreateDocumentOptions {
 export function createDocument(kit: TenantBrandKit, opts: CreateDocumentOptions): Document {
   const kitFooter = footer(kit, { pageNumbers: opts.pageNumbers })
   const kitHeader = opts.header ? pageHeader(kit, opts.header) : undefined
+  const creator = cleanLine(opts.creator ?? kit.tenant.displayName)
   return new Document({
-    creator: cleanLine(opts.creator ?? kit.tenant.displayName),
+    creator,
+    lastModifiedBy: creator, // otherwise the library writes "Un-named"
     title: opts.title === undefined ? undefined : cleanLine(opts.title),
     description: opts.description === undefined ? undefined : cleanLine(opts.description),
     styles: docxStyles(kit),

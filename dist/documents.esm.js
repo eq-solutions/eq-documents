@@ -290,7 +290,7 @@ function docxStyles(kit) {
   const body2 = docFont(kit.fonts.docBody);
   return {
     default: {
-      document: { run: { font: body2, size: 22, color: ink } }
+      document: { run: { font: body2, size: 22, color: ink, language: { value: "en-AU" } } }
     },
     paragraphStyles: [
       {
@@ -623,8 +623,11 @@ function alertTable(opts) {
   });
 }
 function kvTable(kit, pairs, labelWidthPct = 30) {
+  const labelTwips = Math.round(A4_CONTENT_WIDTH_TWIPS * labelWidthPct / 100);
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    columnWidths: [labelTwips, A4_CONTENT_WIDTH_TWIPS - labelTwips],
     rows: pairs.map(
       ([k, v]) => new TableRow({
         cantSplit: true,
@@ -809,8 +812,11 @@ import { Document, Packer } from "docx";
 function createDocument(kit, opts) {
   const kitFooter = footer(kit, { pageNumbers: opts.pageNumbers });
   const kitHeader = opts.header ? pageHeader(kit, opts.header) : void 0;
+  const creator = cleanLine(opts.creator ?? kit.tenant.displayName);
   return new Document({
-    creator: cleanLine(opts.creator ?? kit.tenant.displayName),
+    creator,
+    lastModifiedBy: creator,
+    // otherwise the library writes "Un-named"
     title: opts.title === void 0 ? void 0 : cleanLine(opts.title),
     description: opts.description === void 0 ? void 0 : cleanLine(opts.description),
     styles: docxStyles(kit),

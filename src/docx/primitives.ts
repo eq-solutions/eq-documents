@@ -434,8 +434,12 @@ export function alertTable(opts: AlertTableOptions): Table {
 
 /** Two-column label/value table: label cells in ice, values plain. The "kvTable" both Field and Service draw by hand today. */
 export function kvTable(kit: TenantBrandKit, pairs: Array<[string, string]>, labelWidthPct = 30): Table {
+  // Fixed layout + explicit grid, as in dataTable: without them the label column's width is ignored.
+  const labelTwips = Math.round((A4_CONTENT_WIDTH_TWIPS * labelWidthPct) / 100)
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    columnWidths: [labelTwips, A4_CONTENT_WIDTH_TWIPS - labelTwips],
     rows: pairs.map(
       ([k, v]) =>
         new TableRow({

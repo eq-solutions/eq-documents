@@ -104,7 +104,7 @@ export function docxStyles(kit: TenantBrandKit): IStylesOptions {
 
   return {
     default: {
-      document: { run: { font: body, size: 22, color: ink } },
+      document: { run: { font: body, size: 22, color: ink, language: { value: 'en-AU' } } },
     },
     paragraphStyles: [
       {
