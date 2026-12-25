@@ -17,6 +17,7 @@
  * deliberately one level, no nesting, no conditionals.
  */
 import JSZip from 'jszip'
+import { cleanText } from '../text.js'
 
 export interface FillResult {
   bytes: Uint8Array
@@ -27,12 +28,12 @@ export interface FillResult {
 }
 
 export function escapeXml(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
+  return cleanText(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;')
 }
 
 /** Split on newlines into <w:t> runs separated by <w:br/>, inside one run. */
 function runXml(text: string, rPr: string): string {
-  const lines = text.split(/\r?\n/)
+  const lines = cleanText(text).split('\n')
   const inner = lines.map((l) => `<w:t xml:space="preserve">${escapeXml(l)}</w:t>`).join('<w:br/>')
   return `<w:r>${rPr}${inner}</w:r>`
 }
@@ -58,7 +59,9 @@ export function replaceSdtByTag(xml: string, tag: string, text: string): { xml: 
     const isBlock = /<w:p[\s>]/.test(content)
     const replacement = isBlock ? `<w:p>${pPr}${runXml(text, rPr)}</w:p>` : runXml(text, rPr)
     count++
-    return whole.replace(contentMatch[0], `<w:sdtContent>${replacement}</w:sdtContent>`)
+    // A function, not a string: in a string replacement "$'", "$&" and "$$" are
+    // patterns, so a value such as "Revenue ($'000)" would corrupt the document.
+    return whole.replace(contentMatch[0], () => `<w:sdtContent>${replacement}</w:sdtContent>`)
   })
   return { xml: out, count }
 }

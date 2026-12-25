@@ -6,7 +6,7 @@
  *
  * Every primitive takes the kit explicitly. Nothing here reads globals.
  */
-import { Footer, ImageRun, Paragraph, Table, TableCell, type ISectionOptions } from 'docx';
+import { Footer, ImageRun, Paragraph, Table, TableCell, TextRun, type IRunOptions, type ISectionOptions } from 'docx';
 import type { LogoAsset, TenantBrandKit } from '@eq-solutions/contracts';
 /** Neutral hairline used for table borders in both brand briefs. Not a brand colour. */
 export declare const HAIRLINE = "CCCCCC";
@@ -35,6 +35,12 @@ export declare const STATUS_COLOR: {
     readonly warn: "D97706";
 };
 export type StatusKind = keyof typeof STATUS_TINT;
+/**
+ * Runs for caller-supplied text: one run per line, joined by Word line breaks.
+ * A raw newline inside a run renders as a space, so a list typed on separate
+ * lines would otherwise print as one run-on line. Trailing blank lines are dropped.
+ */
+export declare function textRuns(text: unknown, opts?: Omit<IRunOptions, 'text' | 'children' | 'break'>): TextRun[];
 /** A4 portrait with 2 cm margins. Pass as `properties` on a section. */
 export declare function pageA4(): NonNullable<ISectionOptions['properties']>;
 /** Emit a logo run at a given display width, deriving height from the STORED aspect ratio. Never re-measures. */

@@ -21,7 +21,8 @@ import {
   type IBorderOptions,
 } from 'docx'
 import type { TenantBrandKit } from '@eq-solutions/contracts'
-import { HAIRLINE, STATUS_COLOR, h1, type StatusKind } from './primitives.js'
+import { cleanLine, cleanText } from '../text.js'
+import { HAIRLINE, STATUS_COLOR, h1, textRuns, type StatusKind } from './primitives.js'
 import { mutedInk, softFill } from './styles.js'
 
 const hairline: IBorderOptions = { style: BorderStyle.SINGLE, size: 4, color: HAIRLINE }
@@ -58,16 +59,16 @@ export function kpiRow(kit: TenantBrandKit, tiles: KpiTile[]): Table {
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
                   spacing: { before: 120 },
-                  children: [new TextRun({ text: t.value, bold: true, size: 44, color: t.status ? STATUS_COLOR[t.status] : kit.palette.primary })],
+                  children: textRuns(t.value, { bold: true, size: 44, color: t.status ? STATUS_COLOR[t.status] : kit.palette.primary }),
                 }),
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
-                  children: [new TextRun({ text: t.label.toUpperCase(), bold: true, size: 16, color: muted })],
+                  children: textRuns(cleanText(t.label).toUpperCase(), { bold: true, size: 16, color: muted }),
                 }),
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
                   spacing: { after: 120 },
-                  children: [new TextRun({ text: t.sub ?? '', size: 16, color: muted })],
+                  children: textRuns(t.sub, { size: 16, color: muted }),
                 }),
               ],
             }),
@@ -97,7 +98,7 @@ export function toc(kit: TenantBrandKit, entries: TocEntry[], title = 'Contents'
           children: [
             new InternalHyperlink({
               anchor: e.anchor,
-              children: [new TextRun({ text: e.label, color: kit.palette.primary, underline: {} })],
+              children: textRuns(e.label, { color: kit.palette.primary, underline: {} }),
             }),
           ],
         }),
@@ -113,8 +114,8 @@ export interface PageHeaderOptions {
 
 /** Running page header: small left text, optional right text, rule below in the kit primary. */
 export function pageHeader(kit: TenantBrandKit, opts: PageHeaderOptions): Header {
-  const children = [new TextRun(opts.left)]
-  if (opts.right) children.push(new TextRun({ text: '\t' + opts.right }))
+  const children = [new TextRun(cleanLine(opts.left))]
+  if (opts.right) children.push(new TextRun({ text: '\t' + cleanLine(opts.right) }))
   return new Header({
     children: [
       new Paragraph({

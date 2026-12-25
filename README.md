@@ -23,20 +23,18 @@ consume this package on `main` today (see Consuming below).
 | `docx.toBlob / toBuffer / toUint8Array` | Browser and server serialisation. |
 | `xlsx.xlsxTheme / applyHeaderRow / applyBodyRows / xlsxMasthead` | exceljs styling from the kit (lifted from eq-shell's compliance register). ESM only. |
 | `template.fillDocx(bytes, bindings)` | Fill a tenant-authored letterhead `.docx` by content-control **tag** (body, headers, footers). No sentinel strings. Templates come from tenant storage, never an app repo. |
-| `preflight.preflightDocx(kit, bytes)` | The six-line brand check on the bytes actually written: `Brand check: ✓ logo ✓ ratio ✓ palette ✓ fonts ✓ flat ✓ footer`. CI runs it on golden documents. |
+| `preflight.preflightDocx(kit, bytes)` | The six-line brand check on the bytes actually written: `Brand check: ✓ logo ✓ ratio ✓ palette ✓ fonts ✓ flat ✓ footer`. CI runs it on golden documents. Pass `{ logoBytes }` to compare the embedded logo; without it a placed logo reads `– logo (not checked)`. |
 
 ## Consuming
 
-| App | Pinned at | Context | Uses |
-|---|---|---|---|
-| eq-shell | v0.1.1 | bundled (Vite) | `src/pages/costBuilderDocx.ts`, `src/pages/staff/conversationDocx.ts` |
-| eq-service | v0.1.3 | bundled (Next) | 7 report kits under `lib/reports/`, plus API routes, app actions, and smoke tests (18 files total) |
-| eq-field | v0.1.3 | vanilla JS, no bundler — vendored `dist/documents.iife.js` (`window.EQDocuments`) | `scripts/docx-builder.js`, `scripts/email-branding.js`; drift-guarded by `.github/workflows/documents-drift.yml` |
-| eq-cards | — | Flutter | consumes the **contract only** (`@eq-solutions/contracts` `brand-kit.schema.json`), no package pin |
+| App | Context | Where its version is set |
+|---|---|---|
+| eq-shell | bundled (Vite + Netlify functions), Word and Excel | `package.json` |
+| eq-service | bundled (Next), report kits under `lib/reports/` | `package.json` |
+| eq-field | vanilla JS, no bundler: vendored `dist/documents.iife.js` (`window.EQDocuments`) | `scripts/vendor/eq-documents/VERSION`, drift-guarded by `.github/workflows/documents-drift.yml` |
+| eq-cards | Flutter, consumes the **contract only** (`@eq-solutions/contracts` `brand-kit.schema.json`) | none |
 
-eq-shell is still on v0.1.1 (bump open: [eq-shell#2147](https://github.com/eq-solutions/eq-shell/pull/2147));
-eq-service and eq-field are current at v0.1.3. Bumping pins is out of scope
-for this repo; see the drift-prevention proposal in the PR description.
+Versions are not repeated here: read them from each app.
 
 Both `dist/` outputs are committed; CI fails if a fresh build differs. The
 IIFE bundles `docx`, `jszip` and the contract; it excludes `exceljs` on
@@ -50,6 +48,8 @@ purpose (Field has no spreadsheet writer; size budget 600 KB, currently ~480 KB)
   tenant's colours. A grey document is a visible "finish your brand card".
 - No real tenant's values live in this repo. Tests use synthetic tenants.
 - Logo height comes from stored dimensions. Nothing re-measures at render time.
+- Caller text is cleaned once (`src/text.ts`): line breaks are kept, characters
+  Word can't open are removed, null becomes blank.
 - Flat: no gradients, shadows or effects. `preflight` fails on them.
 
 ## Developing
@@ -61,7 +61,7 @@ npm run build      # dist/documents.esm.js + dist/documents.iife.js + dist/types
 npm test           # node:test against dist/, incl. golden documents + IIFE smoke test
 ```
 
-Bump the version + tag `vX.Y.Z` on every change consumers should pick up;
-the Release workflow attaches `dist/` to the GitHub release.
+Bump the version + tag `vX.Y.Z` on every change consumers should pick up. The
+Release workflow fails if the tag and `package.json` disagree, then attaches `dist/` to the GitHub release.
 
 © 2026 CDC Solutions Pty Ltd. Proprietary and confidential.
