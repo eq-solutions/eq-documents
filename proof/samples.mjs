@@ -1,14 +1,14 @@
 // Writes the sample documents the proof runs on to proof/out/. Synthetic companies only.
 //   out/*.docx            one page set per brand, using every block in the kit; validated and pictured
 //   out/files/*           other ways a Word file gets built; validated only
-// Spreadsheets are left out: exceljs 4.4.0 itself writes markup the validator rejects
-// (font property order, an attribute on the logo's anchor), whatever the kit does.
-//   out/broken/*.docx     deliberately faulty; the validator must reject it
+//   out/sheet-*.xlsx      a branded spreadsheet for a dark and a pale brand; validated and pictured
+//   out/broken/*          deliberately faulty; the validator must reject each one
 import { mkdir, rm, writeFile } from 'node:fs/promises'
+import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 import { PNG } from 'pngjs'
 import { Footer, Header, ImageRun, Paragraph } from 'docx'
-import { docx, preflight, template } from '../dist/documents.esm.js'
+import { docx, preflight, template, xlsx } from '../dist/documents.esm.js'
 import { acmeKit, neutralKit, paleTextKit, skyKit } from '../test/fixtures.mjs'
 
 const OUT = new URL('./out/', import.meta.url)
@@ -98,6 +98,29 @@ async function duplicatePictureIds(bytes) {
   return zip.generateAsync({ type: 'uint8array' })
 }
 
+/** A register the way eq-shell builds one: masthead, header row, zebra rows. */
+async function register(kit) {
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('Register', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } })
+  ws.columns = [24, 24, 18, 12, 14, 30].map((width) => ({ width }))
+  const theme = xlsx.xlsxTheme(kit)
+  const head = xlsx.xlsxMasthead(wb, ws, kit, { title: 'Licence register', subtitle: 'Sample site, level 2', logoBytes: LOGO })
+  ws.getRow(head).values = ['Name', 'Licence', 'Number', 'State', 'Expires', 'Note']
+  xlsx.applyHeaderRow(ws.getRow(head), theme)
+  const count = 12
+  for (let i = 1; i <= count; i++) ws.getRow(head + i).values = [`Person ${i}`, 'Electrical', `EC-${1000 + i}`, 'NSW', '1 July 2027', i % 4 === 0 ? 'Renewal sent' : '']
+  xlsx.applyBodyRows(ws, theme, head + 1, head + count, 6)
+  return Buffer.from(await wb.xlsx.writeBuffer())
+}
+
+/** A fill pattern Excel does not have. */
+async function badFill(bytes) {
+  const zip = await JSZip.loadAsync(bytes)
+  const xml = await zip.file('xl/styles.xml').async('string')
+  zip.file('xl/styles.xml', xml.replace('patternType="solid"', 'patternType="sparkly"'))
+  return zip.generateAsync({ type: 'uint8array' })
+}
+
 await rm(OUT, { recursive: true, force: true })
 for (const dir of ['', 'files/', 'broken/']) await mkdir(new URL(dir, OUT), { recursive: true })
 const save = (name, bytes) => writeFile(new URL(name, OUT), bytes)
@@ -109,6 +132,11 @@ for (const [name, kit] of Object.entries({ dark: acmeKit, sky: skyKit, pale: pal
   if (!ok || line.includes('not checked')) throw new Error(`the ${name} sample does not pass its own brand check`)
   await save(`${name}.docx`, bytes)
   if (name === 'dark') await save('broken/duplicate-picture-ids.docx', await duplicatePictureIds(bytes))
+}
+for (const [name, kit] of Object.entries({ dark: acmeKit, pale: paleTextKit })) {
+  const bytes = await register(kit)
+  await save(`sheet-${name}.xlsx`, bytes)
+  if (name === 'dark') await save('broken/bad-fill.xlsx', await badFill(bytes))
 }
 await save('files/mixed-pictures.docx', await docx.toUint8Array(mixedPictures()))
 await save('files/filled-template.docx', await filledTemplate())

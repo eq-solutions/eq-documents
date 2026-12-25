@@ -55,9 +55,9 @@ purpose (Field has no spreadsheet writer; size budget 600 KB, currently ~480 KB)
 
 ## Proof
 
-Every pull request builds sample documents for four made-up brands (`proof/samples.mjs`), then:
+Every pull request builds sample Word files for four made-up brands, and spreadsheets for two of them (`proof/samples.mjs`), then:
 
-1. **Validity.** Microsoft's Open XML validator must find no errors. It is also run on a deliberately broken file, which it must reject.
+1. **Validity.** Microsoft's Open XML validator must find no errors. It is also run on two deliberately broken files, which it must reject. Two known faults that exceljs writes into every spreadsheet are ignored (`proof/validator/Program.cs`).
 2. **Looks.** Each page is drawn and compared with `proof/approved/`. Any visible change fails until it is approved.
 
 To approve a change you meant: look at the `page-pictures` artifact on the run, then
@@ -65,7 +65,7 @@ To approve a change you meant: look at the `page-pictures` artifact on the run, 
 poppler 24.02, as on Ubuntu 24.04) and commit `proof/approved/`.
 
 What this does not prove: pages are drawn by LibreOffice, the converter the apps
-use for PDFs, not by Word. Spreadsheets are not covered.
+use for PDFs, not by Word or Excel.
 
 ## Developing
 

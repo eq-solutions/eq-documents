@@ -46,13 +46,15 @@ jobs:
       - name: Microsoft's Open XML validator finds no errors
         run: |
           dotnet build proof/validator -v q -o proof/out/validator-bin
-          dotnet proof/out/validator-bin/validator.dll proof/out/*.docx proof/out/files/*.docx
+          dotnet proof/out/validator-bin/validator.dll proof/out/*.docx proof/out/*.xlsx proof/out/files/*.docx
       - name: The validator still rejects a file with a known fault
         run: |
-          if dotnet proof/out/validator-bin/validator.dll proof/out/broken/*.docx; then
-            echo "::error::The validator passed a deliberately broken file, so its ticks mean nothing."
-            exit 1
-          fi
+          for f in proof/out/broken/*; do
+            if dotnet proof/out/validator-bin/validator.dll "$f"; then
+              echo "::error::The validator passed $f, which is deliberately broken, so its ticks mean nothing."
+              exit 1
+            fi
+          done
       - name: Pages match the approved pictures
         if: ${{ !cancelled() }}
         run: |
@@ -65,6 +67,7 @@ jobs:
           name: page-pictures
           path: |
             proof/out/*.docx
+            proof/out/*.xlsx
             proof/out/pages/*.png
             proof/out/differences/*.png
           retention-days: 14

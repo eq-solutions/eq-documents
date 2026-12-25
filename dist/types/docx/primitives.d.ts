@@ -6,7 +6,7 @@
  *
  * Every primitive takes the kit explicitly. Nothing here reads globals.
  */
-import { Footer, ImageRun, Paragraph, Table, TableCell, TextRun, type IRunOptions, type ISectionOptions } from 'docx';
+import { Footer, ImageRun, Paragraph, Table, TableCell, TextRun, type IRunOptions, type ISectionOptions, type ITableOptions } from 'docx';
 import type { LogoAsset, TenantBrandKit } from '@eq-solutions/contracts';
 /** Neutral hairline used for table borders in both brand briefs. Not a brand colour. */
 export declare const HAIRLINE = "CCCCCC";
@@ -80,6 +80,12 @@ export interface MastheadOptions {
     /** Display width of the logo in px. Default 180. Clamped to the logo column's own budget — see MASTHEAD_LOGO_COLUMN_PX. */
     logoWidthPx?: number;
 }
+/**
+ * Full-width table whose columns keep the shares asked for (any units; they need not sum to 100).
+ * With only per-cell percentage widths, Word fits columns to their content and
+ * LibreOffice splits them evenly. Every kit table with more than one column uses this.
+ */
+export declare function fixedColumns(shares: number[]): Pick<ITableOptions, 'width' | 'layout' | 'columnWidths'>;
 /**
  * Masthead: title + subtitle on the left, logo on the right, in a borderless
  * two-column table. Uses DocTitle / DocSubtitle styles.

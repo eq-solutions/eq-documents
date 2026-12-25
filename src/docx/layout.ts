@@ -22,7 +22,7 @@ import {
 } from 'docx'
 import type { TenantBrandKit } from '@eq-solutions/contracts'
 import { cleanLine, cleanText } from '../text.js'
-import { HAIRLINE, STATUS_COLOR, h1, textRuns, type StatusKind } from './primitives.js'
+import { HAIRLINE, STATUS_COLOR, fixedColumns, h1, textRuns, type StatusKind } from './primitives.js'
 import { brandText, mutedInk, softFill } from './styles.js'
 
 const hairline: IBorderOptions = { style: BorderStyle.SINGLE, size: 4, color: HAIRLINE }
@@ -44,7 +44,7 @@ export function kpiRow(kit: TenantBrandKit, tiles: KpiTile[]): Table {
   const widthPct = Math.floor(100 / Math.max(tiles.length, 1))
   const muted = mutedInk(kit)
   return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    ...fixedColumns(tiles.map(() => 1)),
     rows: [
       new TableRow({
         cantSplit: true,

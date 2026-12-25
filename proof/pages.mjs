@@ -1,4 +1,4 @@
-// Turns proof/out/*.docx into page pictures and compares them with proof/approved/.
+// Turns proof/out/*.docx and *.xlsx into page pictures and compares them with proof/approved/.
 //   node proof/pages.mjs            compare; exit 1 on any difference
 //   node proof/pages.mjs --approve  replace the approved pictures with these
 //
@@ -27,12 +27,13 @@ for (const d of [PAGES, DIFFS]) {
   rmSync(d, { recursive: true, force: true })
   mkdirSync(d, { recursive: true })
 }
-const names = readdirSync(OUT).filter((f) => f.endsWith('.docx')).map((f) => f.slice(0, -'.docx'.length))
+const files = readdirSync(OUT).filter((f) => /\.(docx|xlsx)$/.test(f))
+const names = files.map((f) => f.slice(0, -'.docx'.length))
 if (names.length === 0) throw new Error('no samples: run node proof/samples.mjs first')
 
 chmodSync(PAGES, 0o777) // the converter runs as its own user
 execFileSync('docker', ['run', '--rm', '--network', 'none', '-v', `${OUT}:/in:ro`, '-v', `${PAGES}:/pdf`, '-e', 'HOME=/tmp', '--entrypoint', 'soffice', IMAGE,
-  '--headless', '--convert-to', 'pdf', '--outdir', '/pdf', ...names.map((n) => `/in/${n}.docx`)], { stdio: ['ignore', 'ignore', 'inherit'] })
+  '--headless', '--convert-to', 'pdf', '--outdir', '/pdf', ...files.map((f) => `/in/${f}`)], { stdio: ['ignore', 'ignore', 'inherit'] })
 for (const n of names) execFileSync('pdftoppm', ['-r', String(DPI), '-png', `${PAGES}${n}.pdf`, `${PAGES}${n}`])
 
 const made = pngs(PAGES)
