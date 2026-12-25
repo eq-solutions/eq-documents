@@ -19,6 +19,12 @@ export declare const HAIRLINE = "CCCCCC";
  */
 export declare const ALERT_AMBER = "D97706";
 /**
+ * Text on ALERT_AMBER. White is only 3.2:1 there, too faint for a 9pt row;
+ * this is 5.5:1. A neutral near-black rather than any brand's ink, so the
+ * rows stay the same for every tenant.
+ */
+export declare const ALERT_INK = "1A1A1A";
+/**
  * Fixed pass / fail / warn colours, independent of tenant palette — same
  * reasoning as ALERT_AMBER: a result must read the same for every tenant.
  * TINT = light cell fill (the table's own ink text stays legible on it);
@@ -134,7 +140,7 @@ export interface AlertTableOptions {
     lines: string[];
 }
 /**
- * Alert table: one full-width amber row per line, bold white text, for a
+ * Alert table: one full-width amber row per line, bold dark text, for a
  * regulatory/safety flag that must stand out regardless of tenant brand —
  * e.g. WHS Reg Schedule 3 High-Risk Construction Work categories in a
  * Prestart. Not part of the "white on kit-primary" dataTable/kvTable

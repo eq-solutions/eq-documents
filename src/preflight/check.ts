@@ -12,7 +12,7 @@
 import JSZip from 'jszip'
 import type { TenantBrandKit } from '@eq-solutions/contracts'
 import { contrastRatio, textOn } from '../brand/contrast.js'
-import { ALERT_AMBER, HAIRLINE, STATUS_COLOR, STATUS_TINT, tableHeadFill } from '../docx/primitives.js'
+import { ALERT_AMBER, ALERT_INK, HAIRLINE, STATUS_COLOR, STATUS_TINT, tableHeadFill } from '../docx/primitives.js'
 import { cleanLine } from '../text.js'
 import { FALLBACK_FONT, mutedInk, softFill } from '../docx/styles.js'
 
@@ -64,6 +64,7 @@ export function allowedHex(kit: TenantBrandKit): Set<string> {
     'FFFFFF',
     HAIRLINE,
     ALERT_AMBER,
+    ALERT_INK,
     ...Object.values(STATUS_TINT),
     ...Object.values(STATUS_COLOR),
     mutedInk(kit),

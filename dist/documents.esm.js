@@ -192,6 +192,7 @@ function textOn(fillHex, inkHex) {
 var docx_exports = {};
 __export(docx_exports, {
   ALERT_AMBER: () => ALERT_AMBER,
+  ALERT_INK: () => ALERT_INK,
   DOC_STYLE_IDS: () => DOC_STYLE_IDS,
   FALLBACK_FONT: () => FALLBACK_FONT,
   HAIRLINE: () => HAIRLINE,
@@ -395,6 +396,7 @@ function cleanLine(value) {
 // src/docx/primitives.ts
 var HAIRLINE = "CCCCCC";
 var ALERT_AMBER = "D97706";
+var ALERT_INK = "1A1A1A";
 var STATUS_TINT = { pass: "DCFCE7", fail: "FEE2E2", warn: "FEF3C7" };
 var STATUS_COLOR = { pass: "16A34A", fail: "DC2626", warn: ALERT_AMBER };
 var hairline = { style: BorderStyle2.SINGLE, size: 4, color: HAIRLINE };
@@ -587,7 +589,7 @@ function alertCell(text) {
     borders,
     shading: { type: ShadingType.CLEAR, fill: ALERT_AMBER, color: "auto" },
     verticalAlign: VerticalAlign.CENTER,
-    children: [new Paragraph({ style: "DocTableCell", children: textRuns(text, { bold: true, color: "FFFFFF" }) })]
+    children: [new Paragraph({ style: "DocTableCell", children: textRuns(text, { bold: true, color: ALERT_INK }) })]
   });
 }
 function alertTable(opts) {
@@ -1025,6 +1027,7 @@ function allowedHex(kit) {
     "FFFFFF",
     HAIRLINE,
     ALERT_AMBER,
+    ALERT_INK,
     ...Object.values(STATUS_TINT),
     ...Object.values(STATUS_COLOR),
     mutedInk(kit),

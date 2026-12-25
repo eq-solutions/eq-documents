@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
-import { docx, preflight } from '../dist/documents.esm.js'
+import { brand, docx, preflight } from '../dist/documents.esm.js'
 import { acmeKit, neutralKit, PNG_1x1, wordmarkKit, paleTenantKit, inkTenantKit, unusualFontKit } from './fixtures.mjs'
 
 const EMU_PER_PX = 9525
@@ -260,6 +260,17 @@ test('guard 3 — a safe font (acme\'s Roboto/Calibri) never gets the Arial fall
   // of them, never a divergent Arial fallback the way unusualFontKit does.
   assert.ok(!styles.includes('w:eastAsia="Arial"'), 'no Arial fallback substituted for a font already on the safe list')
   assert.ok(styles.includes('w:eastAsia="Roboto"'), 'heading font faces all agree — no fallback split')
+})
+
+test('alertTable text is readable on its amber (4.5:1 or better), for every kit', async () => {
+  for (const kit of [acmeKit, neutralKit]) {
+    const bytes = await docx.toUint8Array(docx.createDocument(kit, { sections: [{ children: [docx.alertTable({ lines: ['Work at height'] })] }] }))
+    const xml = await (await JSZip.loadAsync(bytes)).file('word/document.xml').async('string')
+    const fill = xml.match(/w:fill="([0-9A-F]{6})"/)[1]
+    const text = xml.match(/<w:color w:val="([0-9A-F]{6})"\/>(?:(?!<\/w:r>).)*Work at height/)[1]
+    assert.ok(brand.contrastRatio(text, fill) >= 4.5, `${text} on ${fill} is ${brand.contrastRatio(text, fill).toFixed(2)}:1`)
+    assert.equal((await preflight.preflightDocx(kit, bytes)).checks.find((c) => c.id === 'palette').pass, true)
+  }
 })
 
 test('alertTable keeps its fixed amber regardless of tenant kit, and preflight allows it', async () => {
