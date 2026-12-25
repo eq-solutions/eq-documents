@@ -12,7 +12,7 @@
 import type { IStylesOptions } from 'docx'
 import { AlignmentType, BorderStyle } from 'docx'
 import { DOC_BODY_SAFE_FONTS } from '@eq-solutions/contracts'
-import { luminance } from '../brand/contrast.js'
+import { luminance, readableText } from '../brand/contrast.js'
 import type { TenantBrandKit } from '@eq-solutions/contracts'
 
 /**
@@ -59,11 +59,21 @@ export function accentOf(kit: TenantBrandKit): string {
   return kit.palette.accent ?? kit.palette.deep
 }
 
-/** 60 % ink blended towards white — for captions/metadata without inventing a new brand colour. */
+/**
+ * A brand colour as text. Every kit style uses this, and so should an app that
+ * colours its own runs: a pale brand colour is darkened until it reads at 4.5:1.
+ * Pass `surface` when the text sits on a fill rather than the white page.
+ * Fills, rules and logos keep the exact brand colour.
+ */
+export function brandText(kit: TenantBrandKit, role: 'primary' | 'deep' | 'accent' | 'ink', surface = 'FFFFFF'): string {
+  return readableText(role === 'accent' ? accentOf(kit) : kit.palette[role], surface)
+}
+
+/** 60 % ink blended towards white — for captions/metadata without inventing a new brand colour. Readable on the page and on `softFill`. */
 export function mutedInk(kit: TenantBrandKit): string {
   const ink = kit.palette.ink
   const mix = (i: number) => Math.round(parseInt(ink.slice(i, i + 2), 16) * 0.6 + 255 * 0.4)
-  return [0, 2, 4].map((i) => mix(i).toString(16).padStart(2, '0')).join('').toUpperCase()
+  return readableText([0, 2, 4].map((i) => mix(i).toString(16).padStart(2, '0')).join('').toUpperCase(), softFill(kit))
 }
 
 /**
@@ -85,7 +95,9 @@ const SOFT_FILL_LUMINANCE_MIN = 0.7
 
 /** Build the `styles` option for `new Document({ styles })`. */
 export function docxStyles(kit: TenantBrandKit): IStylesOptions {
-  const { primary, deep, ink } = kit.palette
+  const primary = brandText(kit, 'primary')
+  const deep = brandText(kit, 'deep')
+  const ink = brandText(kit, 'ink', softFill(kit)) // body text also sits on zebra rows and label cells
   const accent = accentOf(kit)
   const heading = docFont(kit.fonts.heading)
   const body = docFont(kit.fonts.docBody)

@@ -6,8 +6,9 @@
  */
 import type ExcelJS from 'exceljs'
 import type { LogoAsset, TenantBrandKit } from '@eq-solutions/contracts'
-import { luminance, textOn } from '../brand/contrast.js'
+import { luminance, readableText, textOn } from '../brand/contrast.js'
 import { HEADER_FILL_LUMINANCE_MAX, readableFill } from '../docx/primitives.js'
+import { brandText } from '../docx/styles.js'
 
 type Fill = ExcelJS.Fill
 type Font = Partial<ExcelJS.Font>
@@ -33,8 +34,8 @@ export function xlsxTheme(kit: TenantBrandKit): XlsxTheme {
     headerFill: { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(headFill) } },
     headerFont: { name: kit.fonts.docBody, bold: true, color: { argb: argb(textOn(headFill, ink)) }, size: 10 },
     zebraFill: { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(ice) } },
-    bodyFont: { name: kit.fonts.docBody, color: { argb: argb(ink) }, size: 10 },
-    titleFont: { name: kit.fonts.heading, bold: true, color: { argb: argb(primary) }, size: 16 },
+    bodyFont: { name: kit.fonts.docBody, color: { argb: argb(readableText(ink, ice)) }, size: 10 },
+    titleFont: { name: kit.fonts.heading, bold: true, color: { argb: argb(brandText(kit, 'primary')) }, size: 16 },
     border: { top: thin, bottom: thin, left: thin, right: thin },
   }
 }
@@ -92,7 +93,7 @@ export function xlsxMasthead(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, kit: T
     ws.mergeCells(2, 1, 2, Math.max(1, span - 2))
     const st = ws.getCell(2, 1)
     st.value = opts.subtitle
-    st.font = { ...theme.bodyFont, color: { argb: argb(kit.palette.deep) } }
+    st.font = { ...theme.bodyFont, color: { argb: argb(brandText(kit, 'deep')) } }
     next = 3
   }
   if (opts.logoBytes && kit.logos.light) {

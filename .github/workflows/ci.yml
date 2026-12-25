@@ -28,3 +28,43 @@ jobs:
       - run: npm test
       - name: IIFE size (eq-field vendors this file)
         run: ls -la dist/documents.iife.js
+
+  proof:
+    name: Word file validity and page pictures
+    runs-on: ubuntu-24.04 # pinned: its poppler draws the approved pictures
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: npm ci
+      - name: Build the sample documents from the committed dist/
+        run: npm run proof:samples
+      - name: Microsoft's Open XML validator finds no errors
+        run: |
+          dotnet build proof/validator -v q -o proof/out/validator-bin
+          dotnet proof/out/validator-bin/validator.dll proof/out/*.docx proof/out/files/*.docx
+      - name: The validator still rejects a file with a known fault
+        run: |
+          if dotnet proof/out/validator-bin/validator.dll proof/out/broken/*.docx; then
+            echo "::error::The validator passed a deliberately broken file, so its ticks mean nothing."
+            exit 1
+          fi
+      - name: Pages match the approved pictures
+        if: ${{ !cancelled() }}
+        run: |
+          command -v pdftoppm || { sudo apt-get update -qq && sudo apt-get install -y -qq poppler-utils; }
+          npm run proof:pages
+      - name: Keep the pages for a look
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: page-pictures
+          path: |
+            proof/out/*.docx
+            proof/out/pages/*.png
+            proof/out/differences/*.png
+          retention-days: 14

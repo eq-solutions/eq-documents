@@ -1,4 +1,6 @@
 import type { TenantBrandKit } from '@eq-solutions/contracts';
+import { type HardToRead } from './contrast.js';
+export type { HardToRead };
 export type CheckId = 'logo' | 'ratio' | 'palette' | 'fonts' | 'flat' | 'footer';
 export interface CheckResult {
     id: CheckId;
@@ -24,6 +26,10 @@ export interface DocumentFacts {
         width: number;
         height: number;
     }>;
+    /** Pictures in the file that nothing identifies: no kit tag, and no name beyond Word's own "Picture 1". Any of them could be a logo. */
+    unlabelledPictures?: number;
+    /** Text too close in colour to what is behind it. */
+    hardToRead?: HardToRead[];
     /** Every colour hex used for text, fills, borders. Uppercase bare hex. */
     usedHex: string[];
     /** Every font family name used. */
@@ -39,6 +45,8 @@ export declare function allowedHex(kit: TenantBrandKit): Set<string>;
 export interface PreflightOptions {
     /** Bytes of the logo(s) the document should carry. Without them (or `logoSources`) a placed logo is reported as not checked. */
     logoBytes?: Uint8Array | ArrayBuffer | Array<Uint8Array | ArrayBuffer>;
+    /** Other companies the footer is meant to name, e.g. the customer a report is for. */
+    footerCompanies?: string[];
 }
 export declare function preflight(kit: TenantBrandKit, facts: DocumentFacts, opts?: PreflightOptions): PreflightResult;
 /** Extract DocumentFacts from a generated .docx. Logo bytes are returned (`logoImages`) because the URL is gone once embedded. */

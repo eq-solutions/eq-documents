@@ -10,3 +10,9 @@ export declare function meetsAA(fg: string, bg: string): boolean;
 export declare function meetsAAA(fg: string, bg: string): boolean;
 /** Pick white or the kit's ink for text on a given fill, whichever contrasts more. */
 export declare function textOn(fillHex: string, inkHex: string): string;
+/**
+ * `hex` if it reads on `surfaceHex`, otherwise the same colour darkened, one
+ * per cent at a time, until it does. Keeps the hue. Default 4.5:1, the WCAG AA
+ * minimum for text of any size.
+ */
+export declare function readableText(hex: string, surfaceHex?: string, min?: number): string;

@@ -56,7 +56,7 @@ test('layout: status cells are tinted; kpi figures use fixed result colours', as
   const zip = await JSZip.loadAsync(await layoutDoc(acmeKit))
   const document = await zip.file('word/document.xml').async('string')
   for (const fill of Object.values(docx.STATUS_TINT)) assert.ok(document.includes(`w:fill="${fill}"`), `tint ${fill}`)
-  assert.ok(document.includes('w:val="16A34A"'), 'kpi pass colour')
+  assert.ok(document.includes('w:val="15803D"'), 'kpi pass colour')
   assert.ok(document.includes('w:val="DC2626"'), 'kpi fail colour')
 })
 

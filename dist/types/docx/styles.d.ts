@@ -17,7 +17,14 @@ export declare const DOC_STYLE_IDS: readonly ["DocTitle", "DocSubtitle", "DocH1"
 export type DocStyleId = (typeof DOC_STYLE_IDS)[number];
 /** Accent colour: explicit accent role, else deep. */
 export declare function accentOf(kit: TenantBrandKit): string;
-/** 60 % ink blended towards white — for captions/metadata without inventing a new brand colour. */
+/**
+ * A brand colour as text. Every kit style uses this, and so should an app that
+ * colours its own runs: a pale brand colour is darkened until it reads at 4.5:1.
+ * Pass `surface` when the text sits on a fill rather than the white page.
+ * Fills, rules and logos keep the exact brand colour.
+ */
+export declare function brandText(kit: TenantBrandKit, role: 'primary' | 'deep' | 'accent' | 'ink', surface?: string): string;
+/** 60 % ink blended towards white — for captions/metadata without inventing a new brand colour. Readable on the page and on `softFill`. */
 export declare function mutedInk(kit: TenantBrandKit): string;
 /**
  * Light surface fill for zebra rows, label columns and stat tiles. Normally the

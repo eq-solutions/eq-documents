@@ -1,2 +1,5 @@
 node_modules/
 *.log
+proof/out/
+proof/validator/bin/
+proof/validator/obj/
