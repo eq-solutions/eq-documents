@@ -23,10 +23,12 @@ import {
   VerticalAlign,
   WidthType,
   type IBorderOptions,
+  type IRunOptions,
   type ISectionOptions,
 } from 'docx'
 import type { LogoAsset, TenantBrandKit } from '@eq-solutions/contracts'
 import { contrastRatio, hexToRgb, luminance, textOn } from '../brand/contrast.js'
+import { cleanLine, cleanText } from '../text.js'
 import { softFill } from './styles.js'
 
 /** Neutral hairline used for table borders in both brand briefs. Not a brand colour. */
@@ -55,6 +57,18 @@ const hairline: IBorderOptions = { style: BorderStyle.SINGLE, size: 4, color: HA
 const borders = { top: hairline, bottom: hairline, left: hairline, right: hairline }
 const noBorder: IBorderOptions = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' }
 const noBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder }
+
+/**
+ * Runs for caller-supplied text: one run per line, joined by Word line breaks.
+ * A raw newline inside a run renders as a space, so a list typed on separate
+ * lines would otherwise print as one run-on line. Trailing blank lines are dropped.
+ */
+export function textRuns(text: unknown, opts: Omit<IRunOptions, 'text' | 'children' | 'break'> = {}): TextRun[] {
+  return cleanText(text)
+    .replace(/\n+$/, '')
+    .split('\n')
+    .map((line, i) => new TextRun({ ...opts, text: line, ...(i > 0 ? { break: 1 } : {}) }))
+}
 
 /** A4 portrait with 2 cm margins. Pass as `properties` on a section. */
 export function pageA4(): NonNullable<ISectionOptions['properties']> {
@@ -138,8 +152,8 @@ const MASTHEAD_LOGO_COLUMN_PX = A4_CONTENT_WIDTH_PX * 0.32 * 0.9
  * two-column table. Uses DocTitle / DocSubtitle styles.
  */
 export function masthead(kit: TenantBrandKit, opts: MastheadOptions): Table {
-  const left: Paragraph[] = [new Paragraph({ style: 'DocTitle', children: [new TextRun(opts.title)] })]
-  if (opts.subtitle) left.push(new Paragraph({ style: 'DocSubtitle', children: [new TextRun(opts.subtitle)] }))
+  const left: Paragraph[] = [new Paragraph({ style: 'DocTitle', children: textRuns(opts.title) })]
+  if (opts.subtitle) left.push(new Paragraph({ style: 'DocSubtitle', children: textRuns(opts.subtitle) }))
   const right: Paragraph[] = []
   if (opts.logoBytes && kit.logos.light) {
     const widthPx = Math.min(opts.logoWidthPx ?? 180, MASTHEAD_LOGO_COLUMN_PX)
@@ -171,7 +185,7 @@ export function footerText(kit: TenantBrandKit): string {
   if (kit.legal.address) parts.push(kit.legal.address)
   if (kit.legal.phone) parts.push(kit.legal.phone)
   if (kit.legal.web) parts.push(kit.legal.web)
-  return parts.join('  |  ')
+  return parts.map(cleanLine).join('  |  ')
 }
 
 export interface FooterOptions {
@@ -204,11 +218,11 @@ export interface HeadingOptions {
 }
 
 function heading(style: 'DocH1' | 'DocH2' | 'DocH3', text: string, opts: HeadingOptions = {}): Paragraph {
-  const run = new TextRun(text)
+  const runs = textRuns(text)
   return new Paragraph({
     style,
     pageBreakBefore: opts.pageBreakBefore,
-    children: opts.bookmark ? [new Bookmark({ id: opts.bookmark, children: [run] })] : [run],
+    children: opts.bookmark ? [new Bookmark({ id: opts.bookmark, children: runs })] : runs,
   })
 }
 export function h1(text: string, opts?: HeadingOptions): Paragraph {
@@ -221,10 +235,10 @@ export function h3(text: string, opts?: HeadingOptions): Paragraph {
   return heading('DocH3', text, opts)
 }
 export function body(text: string): Paragraph {
-  return new Paragraph({ style: 'DocBody', children: [new TextRun(text)] })
+  return new Paragraph({ style: 'DocBody', children: textRuns(text) })
 }
 export function small(text: string): Paragraph {
-  return new Paragraph({ style: 'DocSmall', children: [new TextRun(text)] })
+  return new Paragraph({ style: 'DocSmall', children: textRuns(text) })
 }
 export function spacer(): Paragraph {
   return new Paragraph({ style: 'DocBody', children: [new TextRun('')] })
@@ -248,7 +262,7 @@ export function tableHeadFill(kit: TenantBrandKit): string {
 }
 
 /**
- * A mid-tone brand colour (SKS's purple is one) can sit where neither white nor
+ * A mid-tone brand colour can sit where neither white nor
  * the kit's ink reaches WCAG AA (4.5:1) as header text. Darken it towards black,
  * keeping the hue, in 3 % steps until white text clears AA. A fill that already
  * has a readable text colour is returned untouched, so most tenants are unchanged.
@@ -271,20 +285,21 @@ function headCell(kit: TenantBrandKit, text: string, widthPct?: number): TableCe
     borders,
     shading: { type: ShadingType.CLEAR, fill, color: 'auto' },
     verticalAlign: VerticalAlign.CENTER,
-    children: [new Paragraph({ style: 'DocTableHead', keepNext: true, children: [new TextRun({ text, color: textOn(fill, kit.palette.ink) })] })],
+    children: [new Paragraph({ style: 'DocTableHead', keepNext: true, children: textRuns(text, { color: textOn(fill, kit.palette.ink) }) })],
   })
 }
 
-function bodyCell(kit: TenantBrandKit, cell: DataTableCell, zebra: boolean, widthPct?: number, keepNext = false): TableCell {
-  const text = typeof cell === 'string' ? cell : cell.text
-  const status = typeof cell === 'string' ? undefined : cell.status
+function bodyCell(kit: TenantBrandKit, value: DataTableCell | null | undefined, zebra: boolean, widthPct?: number, keepNext = false): TableCell {
+  const cell = value ?? '' // untyped callers (eq-field) pass null for a missing answer
+  const text = typeof cell === 'object' ? cell.text : cell
+  const status = typeof cell !== 'object' ? undefined : cell.status
   // A status cell is always bold: the tint alone must never carry the result (print, colour-blind readers).
-  const bold = status !== undefined || (typeof cell !== 'string' && cell.bold === true)
+  const bold = status !== undefined || (typeof cell === 'object' && cell.bold === true)
   const fill = status ? STATUS_TINT[status] : zebra ? softFill(kit) : undefined
-  const progress = typeof cell === 'string' ? undefined : cell.progress
+  const progress = typeof cell !== 'object' ? undefined : cell.progress
   const runs = progress
-    ? [...progressBarRuns(kit, progress), new TextRun({ text: `  ${text}`, bold: bold || undefined })]
-    : [new TextRun(bold ? { text, bold: true } : text)]
+    ? [...progressBarRuns(kit, progress), ...textRuns(`  ${cleanText(text)}`, { bold: bold || undefined })]
+    : textRuns(text, bold ? { bold: true } : {})
   return new TableCell({
     width: widthPct ? { size: widthPct, type: WidthType.PERCENTAGE } : undefined,
     borders,
@@ -375,7 +390,7 @@ function alertCell(text: string): TableCell {
     borders,
     shading: { type: ShadingType.CLEAR, fill: ALERT_AMBER, color: 'auto' },
     verticalAlign: VerticalAlign.CENTER,
-    children: [new Paragraph({ style: 'DocTableCell', children: [new TextRun({ text, bold: true, color: 'FFFFFF' })] })],
+    children: [new Paragraph({ style: 'DocTableCell', children: textRuns(text, { bold: true, color: 'FFFFFF' }) })],
   })
 }
 
@@ -410,12 +425,12 @@ export function kvTable(kit: TenantBrandKit, pairs: Array<[string, string]>, lab
               width: { size: labelWidthPct, type: WidthType.PERCENTAGE },
               borders,
               shading: { type: ShadingType.CLEAR, fill: softFill(kit), color: 'auto' },
-              children: [new Paragraph({ style: 'DocTableCell', children: [new TextRun({ text: k, bold: true })] })],
+              children: [new Paragraph({ style: 'DocTableCell', children: textRuns(k, { bold: true }) })],
             }),
             new TableCell({
               width: { size: 100 - labelWidthPct, type: WidthType.PERCENTAGE },
               borders,
-              children: [new Paragraph({ style: 'DocTableCell', children: [new TextRun(v)] })],
+              children: [new Paragraph({ style: 'DocTableCell', children: textRuns(v) })],
             }),
           ],
         }),
@@ -435,7 +450,7 @@ export interface SignatureCellOptions {
 
 /** Signature/attendance cell: bold name, then the signature image or a blank line. Ice-shaded, same "white on blue" table family as dataTable/kvTable. */
 export function signatureCell(kit: TenantBrandKit, opts: SignatureCellOptions): TableCell {
-  const nameP = new Paragraph({ style: 'DocTableCell', children: [new TextRun({ text: opts.name, bold: true })] })
+  const nameP = new Paragraph({ style: 'DocTableCell', children: textRuns(opts.name, { bold: true }) })
   const sigP = opts.sig
     ? new Paragraph({
         children: [
@@ -528,7 +543,7 @@ function photoCell(photo: PhotoGridPhoto | undefined, widthPx: number, heightPx:
   const children: Paragraph[] = [
     new Paragraph({ alignment: AlignmentType.CENTER, children: [imageRun({ bytes: photo.bytes, mime: photo.mime, widthPx, heightPx })] }),
   ]
-  if (photo.caption) children.push(new Paragraph({ style: 'DocSmall', alignment: AlignmentType.CENTER, children: [new TextRun(photo.caption)] }))
+  if (photo.caption) children.push(new Paragraph({ style: 'DocSmall', alignment: AlignmentType.CENTER, children: textRuns(photo.caption) }))
   return new TableCell({ width: { size: widthPct, type: WidthType.PERCENTAGE }, borders: noBorders, children })
 }
 

@@ -3,6 +3,8 @@ export type CheckId = 'logo' | 'ratio' | 'palette' | 'fonts' | 'flat' | 'footer'
 export interface CheckResult {
     id: CheckId;
     pass: boolean;
+    /** False when there was nothing to compare against. Such a check never fails the document, but must not read as a tick. */
+    checked?: boolean;
     detail?: string;
 }
 export interface PreflightResult {
@@ -15,6 +17,8 @@ export interface PreflightResult {
 export interface DocumentFacts {
     /** URLs or storage paths of every image placed as a logo. Empty when the kit has no logo. */
     logoSources?: string[];
+    /** Bytes of every kit logo embedded in the file. */
+    logoImages?: Uint8Array[];
     /** Placed logo sizes (px or EMU — only the ratio matters). */
     logoPlacements?: Array<{
         width: number;
@@ -32,8 +36,12 @@ export interface DocumentFacts {
 }
 /** Colours a kit legitimately permits beyond its palette. */
 export declare function allowedHex(kit: TenantBrandKit): Set<string>;
-export declare function preflight(kit: TenantBrandKit, facts: DocumentFacts): PreflightResult;
-/** Extract DocumentFacts from a generated .docx. Logo sources are reported by media part name because the URL is gone once embedded. */
+export interface PreflightOptions {
+    /** Bytes of the logo(s) the document should carry. Without them (or `logoSources`) a placed logo is reported as not checked. */
+    logoBytes?: Uint8Array | ArrayBuffer | Array<Uint8Array | ArrayBuffer>;
+}
+export declare function preflight(kit: TenantBrandKit, facts: DocumentFacts, opts?: PreflightOptions): PreflightResult;
+/** Extract DocumentFacts from a generated .docx. Logo bytes are returned (`logoImages`) because the URL is gone once embedded. */
 export declare function extractFacts(docx: Uint8Array | ArrayBuffer | Blob): Promise<DocumentFacts>;
 /** Run the six checks against the bytes of a generated .docx. */
-export declare function preflightDocx(kit: TenantBrandKit, docx: Uint8Array | ArrayBuffer | Blob): Promise<PreflightResult>;
+export declare function preflightDocx(kit: TenantBrandKit, docx: Uint8Array | ArrayBuffer | Blob, opts?: PreflightOptions): Promise<PreflightResult>;

@@ -223,6 +223,7 @@ __export(docx_exports, {
   softFill: () => softFill,
   spacer: () => spacer,
   tableHeadFill: () => tableHeadFill,
+  textRuns: () => textRuns,
   toBlob: () => toBlob,
   toBuffer: () => toBuffer,
   toUint8Array: () => toUint8Array,
@@ -380,6 +381,18 @@ import {
   VerticalAlign,
   WidthType
 } from "docx";
+
+// src/text.ts
+var XML_ILLEGAL = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g;
+function cleanText(value) {
+  if (value === null || value === void 0) return "";
+  return String(value).replace(/\r\n?|\u000B/g, "\n").replace(XML_ILLEGAL, "");
+}
+function cleanLine(value) {
+  return cleanText(value).replace(/\s*\n\s*/g, " ").trim();
+}
+
+// src/docx/primitives.ts
 var HAIRLINE = "CCCCCC";
 var ALERT_AMBER = "D97706";
 var STATUS_TINT = { pass: "DCFCE7", fail: "FEE2E2", warn: "FEF3C7" };
@@ -388,6 +401,9 @@ var hairline = { style: BorderStyle2.SINGLE, size: 4, color: HAIRLINE };
 var borders = { top: hairline, bottom: hairline, left: hairline, right: hairline };
 var noBorder = { style: BorderStyle2.NONE, size: 0, color: "FFFFFF" };
 var noBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+function textRuns(text, opts = {}) {
+  return cleanText(text).replace(/\n+$/, "").split("\n").map((line, i) => new TextRun({ ...opts, text: line, ...i > 0 ? { break: 1 } : {} }));
+}
 function pageA4() {
   return {
     page: {
@@ -415,8 +431,8 @@ var A4_CONTENT_WIDTH_TWIPS = 11906 - 2 * 1134;
 var A4_CONTENT_WIDTH_PX = A4_CONTENT_WIDTH_TWIPS / 15;
 var MASTHEAD_LOGO_COLUMN_PX = A4_CONTENT_WIDTH_PX * 0.32 * 0.9;
 function masthead(kit, opts) {
-  const left = [new Paragraph({ style: "DocTitle", children: [new TextRun(opts.title)] })];
-  if (opts.subtitle) left.push(new Paragraph({ style: "DocSubtitle", children: [new TextRun(opts.subtitle)] }));
+  const left = [new Paragraph({ style: "DocTitle", children: textRuns(opts.title) })];
+  if (opts.subtitle) left.push(new Paragraph({ style: "DocSubtitle", children: textRuns(opts.subtitle) }));
   const right = [];
   if (opts.logoBytes && kit.logos.light) {
     const widthPx = Math.min(opts.logoWidthPx ?? 180, MASTHEAD_LOGO_COLUMN_PX);
@@ -446,7 +462,7 @@ function footerText(kit) {
   if (kit.legal.address) parts.push(kit.legal.address);
   if (kit.legal.phone) parts.push(kit.legal.phone);
   if (kit.legal.web) parts.push(kit.legal.web);
-  return parts.join("  |  ");
+  return parts.map(cleanLine).join("  |  ");
 }
 function footer(kit, opts = {}) {
   const children = [new TextRun(footerText(kit))];
@@ -464,11 +480,11 @@ function footer(kit, opts = {}) {
   });
 }
 function heading(style, text, opts = {}) {
-  const run = new TextRun(text);
+  const runs = textRuns(text);
   return new Paragraph({
     style,
     pageBreakBefore: opts.pageBreakBefore,
-    children: opts.bookmark ? [new Bookmark({ id: opts.bookmark, children: [run] })] : [run]
+    children: opts.bookmark ? [new Bookmark({ id: opts.bookmark, children: runs })] : runs
   });
 }
 function h1(text, opts) {
@@ -481,10 +497,10 @@ function h3(text, opts) {
   return heading("DocH3", text, opts);
 }
 function body(text) {
-  return new Paragraph({ style: "DocBody", children: [new TextRun(text)] });
+  return new Paragraph({ style: "DocBody", children: textRuns(text) });
 }
 function small(text) {
-  return new Paragraph({ style: "DocSmall", children: [new TextRun(text)] });
+  return new Paragraph({ style: "DocSmall", children: textRuns(text) });
 }
 function spacer() {
   return new Paragraph({ style: "DocBody", children: [new TextRun("")] });
@@ -513,16 +529,17 @@ function headCell(kit, text, widthPct) {
     borders,
     shading: { type: ShadingType.CLEAR, fill, color: "auto" },
     verticalAlign: VerticalAlign.CENTER,
-    children: [new Paragraph({ style: "DocTableHead", keepNext: true, children: [new TextRun({ text, color: textOn(fill, kit.palette.ink) })] })]
+    children: [new Paragraph({ style: "DocTableHead", keepNext: true, children: textRuns(text, { color: textOn(fill, kit.palette.ink) }) })]
   });
 }
-function bodyCell(kit, cell, zebra, widthPct, keepNext = false) {
-  const text = typeof cell === "string" ? cell : cell.text;
-  const status = typeof cell === "string" ? void 0 : cell.status;
-  const bold = status !== void 0 || typeof cell !== "string" && cell.bold === true;
+function bodyCell(kit, value, zebra, widthPct, keepNext = false) {
+  const cell = value ?? "";
+  const text = typeof cell === "object" ? cell.text : cell;
+  const status = typeof cell !== "object" ? void 0 : cell.status;
+  const bold = status !== void 0 || typeof cell === "object" && cell.bold === true;
   const fill = status ? STATUS_TINT[status] : zebra ? softFill(kit) : void 0;
-  const progress = typeof cell === "string" ? void 0 : cell.progress;
-  const runs = progress ? [...progressBarRuns(kit, progress), new TextRun({ text: `  ${text}`, bold: bold || void 0 })] : [new TextRun(bold ? { text, bold: true } : text)];
+  const progress = typeof cell !== "object" ? void 0 : cell.progress;
+  const runs = progress ? [...progressBarRuns(kit, progress), ...textRuns(`  ${cleanText(text)}`, { bold: bold || void 0 })] : textRuns(text, bold ? { bold: true } : {});
   return new TableCell({
     width: widthPct ? { size: widthPct, type: WidthType.PERCENTAGE } : void 0,
     borders,
@@ -570,7 +587,7 @@ function alertCell(text) {
     borders,
     shading: { type: ShadingType.CLEAR, fill: ALERT_AMBER, color: "auto" },
     verticalAlign: VerticalAlign.CENTER,
-    children: [new Paragraph({ style: "DocTableCell", children: [new TextRun({ text, bold: true, color: "FFFFFF" })] })]
+    children: [new Paragraph({ style: "DocTableCell", children: textRuns(text, { bold: true, color: "FFFFFF" }) })]
   });
 }
 function alertTable(opts) {
@@ -590,12 +607,12 @@ function kvTable(kit, pairs, labelWidthPct = 30) {
             width: { size: labelWidthPct, type: WidthType.PERCENTAGE },
             borders,
             shading: { type: ShadingType.CLEAR, fill: softFill(kit), color: "auto" },
-            children: [new Paragraph({ style: "DocTableCell", children: [new TextRun({ text: k, bold: true })] })]
+            children: [new Paragraph({ style: "DocTableCell", children: textRuns(k, { bold: true }) })]
           }),
           new TableCell({
             width: { size: 100 - labelWidthPct, type: WidthType.PERCENTAGE },
             borders,
-            children: [new Paragraph({ style: "DocTableCell", children: [new TextRun(v)] })]
+            children: [new Paragraph({ style: "DocTableCell", children: textRuns(v) })]
           })
         ]
       })
@@ -603,7 +620,7 @@ function kvTable(kit, pairs, labelWidthPct = 30) {
   });
 }
 function signatureCell(kit, opts) {
-  const nameP = new Paragraph({ style: "DocTableCell", children: [new TextRun({ text: opts.name, bold: true })] });
+  const nameP = new Paragraph({ style: "DocTableCell", children: textRuns(opts.name, { bold: true }) });
   const sigP = opts.sig ? new Paragraph({
     children: [
       imageRun({
@@ -654,7 +671,7 @@ function photoCell(photo, widthPx, heightPx, widthPct) {
   const children = [
     new Paragraph({ alignment: AlignmentType2.CENTER, children: [imageRun({ bytes: photo.bytes, mime: photo.mime, widthPx, heightPx })] })
   ];
-  if (photo.caption) children.push(new Paragraph({ style: "DocSmall", alignment: AlignmentType2.CENTER, children: [new TextRun(photo.caption)] }));
+  if (photo.caption) children.push(new Paragraph({ style: "DocSmall", alignment: AlignmentType2.CENTER, children: textRuns(photo.caption) }));
   return new TableCell({ width: { size: widthPct, type: WidthType.PERCENTAGE }, borders: noBorders, children });
 }
 function photoGrid(kit, opts) {
@@ -708,16 +725,16 @@ function kpiRow(kit, tiles) {
               new Paragraph2({
                 alignment: AlignmentType3.CENTER,
                 spacing: { before: 120 },
-                children: [new TextRun2({ text: t.value, bold: true, size: 44, color: t.status ? STATUS_COLOR[t.status] : kit.palette.primary })]
+                children: textRuns(t.value, { bold: true, size: 44, color: t.status ? STATUS_COLOR[t.status] : kit.palette.primary })
               }),
               new Paragraph2({
                 alignment: AlignmentType3.CENTER,
-                children: [new TextRun2({ text: t.label.toUpperCase(), bold: true, size: 16, color: muted })]
+                children: textRuns(cleanText(t.label).toUpperCase(), { bold: true, size: 16, color: muted })
               }),
               new Paragraph2({
                 alignment: AlignmentType3.CENTER,
                 spacing: { after: 120 },
-                children: [new TextRun2({ text: t.sub ?? "", size: 16, color: muted })]
+                children: textRuns(t.sub, { size: 16, color: muted })
               })
             ]
           })
@@ -736,7 +753,7 @@ function toc(kit, entries, title = "Contents") {
         children: [
           new InternalHyperlink({
             anchor: e.anchor,
-            children: [new TextRun2({ text: e.label, color: kit.palette.primary, underline: {} })]
+            children: textRuns(e.label, { color: kit.palette.primary, underline: {} })
           })
         ]
       })
@@ -744,8 +761,8 @@ function toc(kit, entries, title = "Contents") {
   ];
 }
 function pageHeader(kit, opts) {
-  const children = [new TextRun2(opts.left)];
-  if (opts.right) children.push(new TextRun2({ text: "	" + opts.right }));
+  const children = [new TextRun2(cleanLine(opts.left))];
+  if (opts.right) children.push(new TextRun2({ text: "	" + cleanLine(opts.right) }));
   return new Header({
     children: [
       new Paragraph2({
@@ -764,9 +781,9 @@ function createDocument(kit, opts) {
   const kitFooter = footer(kit, { pageNumbers: opts.pageNumbers });
   const kitHeader = opts.header ? pageHeader(kit, opts.header) : void 0;
   return new Document({
-    creator: opts.creator ?? kit.tenant.displayName,
-    title: opts.title,
-    description: opts.description,
+    creator: cleanLine(opts.creator ?? kit.tenant.displayName),
+    title: opts.title === void 0 ? void 0 : cleanLine(opts.title),
+    description: opts.description === void 0 ? void 0 : cleanLine(opts.description),
     styles: docxStyles(kit),
     sections: opts.sections.map((s) => ({
       ...s,
@@ -797,10 +814,11 @@ __export(theme_exports, {
 var argb = (hex) => `FF${hex}`;
 function xlsxTheme(kit) {
   const { primary, ice, ink } = kit.palette;
+  const headFill = tableHeadFill(kit);
   const thin = { style: "thin", color: { argb: argb("CCCCCC") } };
   return {
-    headerFill: { type: "pattern", pattern: "solid", fgColor: { argb: argb(primary) } },
-    headerFont: { name: kit.fonts.docBody, bold: true, color: { argb: argb(textOn(primary, ink)) }, size: 10 },
+    headerFill: { type: "pattern", pattern: "solid", fgColor: { argb: argb(headFill) } },
+    headerFont: { name: kit.fonts.docBody, bold: true, color: { argb: argb(textOn(headFill, ink)) }, size: 10 },
     zebraFill: { type: "pattern", pattern: "solid", fgColor: { argb: argb(ice) } },
     bodyFont: { name: kit.fonts.docBody, color: { argb: argb(ink) }, size: 10 },
     titleFont: { name: kit.fonts.heading, bold: true, color: { argb: argb(primary) }, size: 16 },
@@ -868,10 +886,10 @@ __export(fillDocx_exports, {
 });
 import JSZip from "jszip";
 function escapeXml(s) {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  return cleanText(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
 function runXml(text, rPr) {
-  const lines = text.split(/\r?\n/);
+  const lines = cleanText(text).split("\n");
   const inner = lines.map((l) => `<w:t xml:space="preserve">${escapeXml(l)}</w:t>`).join("<w:br/>");
   return `<w:r>${rPr}${inner}</w:r>`;
 }
@@ -889,7 +907,7 @@ function replaceSdtByTag(xml, tag, text) {
     const isBlock = /<w:p[\s>]/.test(content);
     const replacement = isBlock ? `<w:p>${pPr}${runXml(text, rPr)}</w:p>` : runXml(text, rPr);
     count++;
-    return whole.replace(contentMatch[0], `<w:sdtContent>${replacement}</w:sdtContent>`);
+    return whole.replace(contentMatch[0], () => `<w:sdtContent>${replacement}</w:sdtContent>`);
   });
   return { xml: out, count };
 }
@@ -1015,13 +1033,28 @@ function allowedHex(kit) {
   if (kit.palette.accent) s.add(kit.palette.accent);
   return s;
 }
-function preflight(kit, facts) {
+function sameBytes(a, b) {
+  return a.length === b.length && a.every((v, i) => v === b[i]);
+}
+function toBytes(v) {
+  return v instanceof Uint8Array ? v : new Uint8Array(v);
+}
+function preflight(kit, facts, opts = {}) {
   const checks = [];
   const kitLogoUrls = [kit.logos.light?.url, kit.logos.dark?.url, kit.logos.mark?.url].filter(Boolean);
   const badLogos = (facts.logoSources ?? []).filter((u) => !kitLogoUrls.includes(u));
-  checks.push({ id: "logo", pass: badLogos.length === 0, detail: badLogos.length ? `logo not from kit: ${badLogos.join(", ")}` : void 0 });
-  const expected = kit.logos.light ? kit.logos.light.widthPx / kit.logos.light.heightPx : void 0;
-  const badRatio = (facts.logoPlacements ?? []).filter((p) => expected !== void 0 && Math.abs(p.width / p.height - expected) / expected > 0.02);
+  const expectedLogos = opts.logoBytes === void 0 ? void 0 : (Array.isArray(opts.logoBytes) ? opts.logoBytes : [opts.logoBytes]).map(toBytes);
+  const wrongImages = expectedLogos ? (facts.logoImages ?? []).filter((img) => !expectedLogos.some((e) => sameBytes(e, img))) : [];
+  const placed = Math.max(facts.logoPlacements?.length ?? 0, facts.logoImages?.length ?? 0);
+  const logoChecked = placed === 0 || facts.logoSources !== void 0 || expectedLogos !== void 0 && facts.logoImages?.length === placed;
+  checks.push({
+    id: "logo",
+    pass: badLogos.length === 0 && wrongImages.length === 0,
+    checked: logoChecked,
+    detail: badLogos.length ? `logo not from kit: ${badLogos.join(", ")}` : wrongImages.length ? "embedded logo is not the expected image" : logoChecked ? void 0 : "not checked"
+  });
+  const ratios = [kit.logos.light, kit.logos.dark, kit.logos.mark].flatMap((l) => l ? [l.widthPx / l.heightPx] : []);
+  const badRatio = (facts.logoPlacements ?? []).filter((p) => ratios.length > 0 && !ratios.some((r) => Math.abs(p.width / p.height - r) / r <= 0.02));
   checks.push({ id: "ratio", pass: badRatio.length === 0, detail: badRatio.length ? `logo stretched: ${badRatio.map((p) => `${p.width}\xD7${p.height}`).join(", ")}` : void 0 });
   const allowed = allowedHex(kit);
   const foreign = [...new Set(facts.usedHex.map((h) => h.toUpperCase()))].filter((h) => !allowed.has(h));
@@ -1034,18 +1067,34 @@ function preflight(kit, facts) {
   const badFonts = [...new Set(facts.usedFonts)].filter((f) => !kitFonts.has(f));
   checks.push({ id: "fonts", pass: badFonts.length === 0, detail: badFonts.length ? `fonts outside kit: ${badFonts.join(", ")}` : void 0 });
   checks.push({ id: "flat", pass: !facts.hasEffects, detail: facts.hasEffects ? "gradient/shadow/effect present" : void 0 });
-  const footerOk = facts.hasFooter && (facts.footerText ?? "").includes(kit.tenant.legalName);
+  const footerOk = facts.hasFooter && (facts.footerText ?? "").includes(cleanLine(kit.tenant.legalName).replace(/\s+/g, " "));
   checks.push({ id: "footer", pass: footerOk, detail: !facts.hasFooter ? "no footer" : footerOk ? void 0 : `footer does not carry "${kit.tenant.legalName}"` });
   const ok = checks.every((c) => c.pass);
-  const line = "Brand check: " + checks.map((c) => c.pass ? `\u2713 ${c.id}` : `\u2717 ${c.id} \u2192 ${c.detail ?? "failed"}`).join(" ");
+  const line = "Brand check: " + checks.map((c) => c.pass && c.checked === false ? `\u2013 ${c.id} (not checked)` : c.pass ? `\u2713 ${c.id}` : `\u2717 ${c.id} \u2192 ${c.detail ?? "failed"}`).join(" ");
   return { ok, checks, line };
 }
 var HEX_ATTR = /w:(?:color|fill|themeColor)="([0-9A-Fa-f]{6}|auto)"/g;
+var TEXT_COLOUR = /<w:color\b[^>]*\bw:val="([0-9A-Fa-f]{6}|auto)"/g;
 var FONT_ATTR = /w:(?:ascii|hAnsi|cs|eastAsia)="([^"]+)"/g;
 var EFFECT_TAGS = /<w:(?:shadow|glow|reflection|effect|gradFill|outline|emboss|imprint)[\s/>]|<a:gradFill|<a:effectLst>\s*<a:/;
 var DRAWING_BLOCK = /<w:drawing>[\s\S]*?<\/w:drawing>/g;
 var KIT_LOGO_DOC_PR = /<wp:docPr[^>]*\bname="kit-logo"/;
+var EMBED = /<a:blip\b[^>]*\br:embed="([^"]+)"/;
 var EXTENT = /<wp:extent\s+cx="(\d+)"\s+cy="(\d+)"/;
+function kitStyles(xml) {
+  const defaults = xml.match(/<w:docDefaults>[\s\S]*?<\/w:docDefaults>/)?.[0] ?? "";
+  const own = xml.match(/<w:style\b[^>]*\bw:styleId="Doc[A-Z][^"]*"[\s\S]*?<\/w:style>/g) ?? [];
+  return defaults + own.join("");
+}
+function decodeXml(s) {
+  return s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+}
+async function embeddedImage(zip, part, relId) {
+  const rels = await zip.file(part.replace(/^word\//, "word/_rels/") + ".rels")?.async("string");
+  const rel = rels?.match(/<Relationship\b[^>]*>/g)?.find((r) => r.includes(`Id="${relId}"`));
+  const target = rel?.match(/\bTarget="([^"]+)"/)?.[1];
+  return target ? zip.file(target.startsWith("/") ? target.slice(1) : `word/${target}`)?.async("uint8array") : void 0;
+}
 async function extractFacts(docx) {
   const zip = await JSZip2.loadAsync(docx);
   const parts = Object.keys(zip.files).filter((p) => /^word\/(document|styles|header\d*|footer\d*|numbering)\.xml$/.test(p));
@@ -1055,25 +1104,30 @@ async function extractFacts(docx) {
   let hasFooter = false;
   let footerText2 = "";
   const logoPlacements = [];
+  const logoImages = [];
   for (const part of parts) {
     const xml = await zip.file(part).async("string");
     for (const m of xml.matchAll(HEX_ATTR)) usedHex.add(m[1].toUpperCase());
+    for (const m of (part === "word/styles.xml" ? kitStyles(xml) : xml).matchAll(TEXT_COLOUR)) usedHex.add(m[1].toUpperCase());
     for (const m of xml.matchAll(FONT_ATTR)) usedFonts.add(m[1]);
     if (EFFECT_TAGS.test(xml)) hasEffects = true;
     for (const block of xml.matchAll(DRAWING_BLOCK)) {
       if (!KIT_LOGO_DOC_PR.test(block[0])) continue;
       const m = EXTENT.exec(block[0]);
       if (m) logoPlacements.push({ width: Number(m[1]), height: Number(m[2]) });
+      const relId = EMBED.exec(block[0])?.[1];
+      const image = relId ? await embeddedImage(zip, part, relId) : void 0;
+      if (image) logoImages.push(image);
     }
     if (/^word\/footer\d*\.xml$/.test(part)) {
       hasFooter = true;
-      footerText2 += xml.replace(/<[^>]+>/g, " ");
+      footerText2 += decodeXml(xml.replace(/<[^>]+>/g, " "));
     }
   }
-  return { usedHex: [...usedHex], usedFonts: [...usedFonts], hasEffects, hasFooter, footerText: footerText2.replace(/\s+/g, " ").trim(), logoPlacements };
+  return { usedHex: [...usedHex], usedFonts: [...usedFonts], hasEffects, hasFooter, footerText: footerText2.replace(/\s+/g, " ").trim(), logoPlacements, logoImages };
 }
-async function preflightDocx(kit, docx) {
-  return preflight(kit, await extractFacts(docx));
+async function preflightDocx(kit, docx, opts) {
+  return preflight(kit, await extractFacts(docx), opts);
 }
 
 // src/index.ts

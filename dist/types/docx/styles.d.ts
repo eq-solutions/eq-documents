@@ -5,7 +5,7 @@
  * current generator writes inline run properties, so a tenant opening the
  * file sees "Normal" everywhere and cannot restyle. With these, the styles
  * gallery shows DocTitle / DocH1 / DocBody… and one edit restyles the
- * document. Tenant-neutral ids on purpose — no "SKS…" / "EQ…" prefixes.
+ * document. Tenant-neutral ids on purpose — no company-name prefixes.
  *
  * Sizes are half-points (docx convention). Colours are bare hex from the kit.
  */
@@ -21,8 +21,8 @@ export declare function accentOf(kit: TenantBrandKit): string;
 export declare function mutedInk(kit: TenantBrandKit): string;
 /**
  * Light surface fill for zebra rows, label columns and stat tiles. Normally the
- * kit's `ice`; but a tenant's `ice` can be a mid-tone (SKS's renders as a heavy
- * grey-lavender slab), so when it is too dark to read as a soft surface it is
+ * kit's `ice`; but a tenant's `ice` can be a mid-tone (rendering as a heavy
+ * grey slab), so when it is too dark to read as a soft surface it is
  * replaced by the primary blended 90 % towards white — the same idea as
  * `tableHeadFill`'s fallback, and still a pure function of the kit.
  */

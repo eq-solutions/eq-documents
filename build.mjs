@@ -9,7 +9,10 @@
 //                           would triple the size.
 // Both outputs are committed (eq-roles precedent: github: installs don't run
 // build); CI fails if a rebuild differs from what's committed.
+import { readFileSync } from 'node:fs'
 import { build } from 'esbuild'
+
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'))
 
 const shared = { logLevel: 'info', sourcemap: true, target: ['es2020'], legalComments: 'none' }
 
@@ -33,6 +36,6 @@ await build({
   platform: 'browser',
   bundle: true,
   minify: true,
-  define: { 'process.env.NODE_ENV': '"production"' },
+  define: { 'process.env.NODE_ENV': '"production"', __PKG_VERSION__: JSON.stringify(version) },
 })
 console.log('built dist/documents.esm.js + dist/documents.iife.js')

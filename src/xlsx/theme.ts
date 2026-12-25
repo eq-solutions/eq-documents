@@ -7,6 +7,7 @@
 import type ExcelJS from 'exceljs'
 import type { LogoAsset, TenantBrandKit } from '@eq-solutions/contracts'
 import { textOn } from '../brand/contrast.js'
+import { tableHeadFill } from '../docx/primitives.js'
 
 type Fill = ExcelJS.Fill
 type Font = Partial<ExcelJS.Font>
@@ -25,10 +26,11 @@ const argb = (hex: string) => `FF${hex}`
 
 export function xlsxTheme(kit: TenantBrandKit): XlsxTheme {
   const { primary, ice, ink } = kit.palette
+  const headFill = tableHeadFill(kit) // same readable header fill as the Word tables
   const thin: Partial<ExcelJS.Border> = { style: 'thin', color: { argb: argb('CCCCCC') } }
   return {
-    headerFill: { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(primary) } },
-    headerFont: { name: kit.fonts.docBody, bold: true, color: { argb: argb(textOn(primary, ink)) }, size: 10 },
+    headerFill: { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(headFill) } },
+    headerFont: { name: kit.fonts.docBody, bold: true, color: { argb: argb(textOn(headFill, ink)) }, size: 10 },
     zebraFill: { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(ice) } },
     bodyFont: { name: kit.fonts.docBody, color: { argb: argb(ink) }, size: 10 },
     titleFont: { name: kit.fonts.heading, bold: true, color: { argb: argb(primary) }, size: 16 },
@@ -36,7 +38,7 @@ export function xlsxTheme(kit: TenantBrandKit): XlsxTheme {
   }
 }
 
-/** Style a header row: primary fill, contrasting bold text, hairline borders. */
+/** Style a header row: brand fill (tableHeadFill), contrasting bold text, hairline borders. */
 export function applyHeaderRow(row: ExcelJS.Row, theme: XlsxTheme): void {
   row.eachCell((cell) => {
     cell.fill = theme.headerFill

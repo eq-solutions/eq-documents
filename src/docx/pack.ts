@@ -5,6 +5,7 @@
  */
 import { Document, Packer, type ISectionOptions } from 'docx'
 import type { TenantBrandKit } from '@eq-solutions/contracts'
+import { cleanLine } from '../text.js'
 import { docxStyles } from './styles.js'
 import { footer, pageA4 } from './primitives.js'
 import { pageHeader, type PageHeaderOptions } from './layout.js'
@@ -26,9 +27,9 @@ export function createDocument(kit: TenantBrandKit, opts: CreateDocumentOptions)
   const kitFooter = footer(kit, { pageNumbers: opts.pageNumbers })
   const kitHeader = opts.header ? pageHeader(kit, opts.header) : undefined
   return new Document({
-    creator: opts.creator ?? kit.tenant.displayName,
-    title: opts.title,
-    description: opts.description,
+    creator: cleanLine(opts.creator ?? kit.tenant.displayName),
+    title: opts.title === undefined ? undefined : cleanLine(opts.title),
+    description: opts.description === undefined ? undefined : cleanLine(opts.description),
     styles: docxStyles(kit),
     sections: opts.sections.map((s) => ({
       ...s,
