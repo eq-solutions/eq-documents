@@ -25,6 +25,7 @@ import {
   type IBorderOptions,
   type IRunOptions,
   type ISectionOptions,
+  type ITableOptions,
 } from 'docx'
 import type { LogoAsset, TenantBrandKit } from '@eq-solutions/contracts'
 import { contrastRatio, hexToRgb, luminance, textOn } from '../brand/contrast.js'
@@ -159,6 +160,20 @@ const A4_CONTENT_WIDTH_TWIPS = 11906 - 2 * 1134
 const A4_CONTENT_WIDTH_PX = A4_CONTENT_WIDTH_TWIPS / 15
 
 /**
+ * Full-width table whose columns keep the shares asked for (any units; they need not sum to 100).
+ * With only per-cell percentage widths, Word fits columns to their content and
+ * LibreOffice splits them evenly. Every kit table with more than one column uses this.
+ */
+export function fixedColumns(shares: number[]): Pick<ITableOptions, 'width' | 'layout' | 'columnWidths'> {
+  const total = shares.reduce((sum, w) => sum + w, 0) || 100
+  return {
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    columnWidths: shares.map((w) => Math.round((A4_CONTENT_WIDTH_TWIPS * w) / total)),
+  }
+}
+
+/**
  * Available width of masthead()'s 32%-wide logo cell, in px, with a 10%
  * allowance for the cell's own default padding. docx doesn't shrink an
  * ImageRun's fixed EMU size to fit its cell — a requested logo width bigger
@@ -185,7 +200,7 @@ export function masthead(kit: TenantBrandKit, opts: MastheadOptions): Table {
     )
   }
   return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    ...fixedColumns([68, 32]),
     borders: noBorders,
     rows: [
       new TableRow({
@@ -378,15 +393,8 @@ export function dataTable(kit: TenantBrandKit, opts: DataTableOptions): Table {
   const n = opts.head.length
   const widths = opts.widths ?? opts.head.map(() => Math.floor(100 / n))
   const zebra = opts.zebra ?? true
-  // Fixed layout + explicit grid: with only per-cell percentage widths Word (and
-  // LibreOffice) autofit columns to their content, so a 4-column checklist
-  // rendered lopsided and a narrow table stopped short of the margin.
-  const widthTotal = widths.reduce((sum, w) => sum + w, 0) || 100 // callers' widths needn't sum to exactly 100
-  const columnWidths = widths.map((w) => Math.round((A4_CONTENT_WIDTH_TWIPS * w) / widthTotal))
   return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    layout: TableLayoutType.FIXED,
-    columnWidths,
+    ...fixedColumns(widths),
     rows: [
       new TableRow({ tableHeader: true, cantSplit: true, children: opts.head.map((h, i) => headCell(kit, h, widths[i])) }),
       // Header + first two body rows stay with the row after them (a table starting at the foot of a
@@ -435,7 +443,7 @@ export function alertTable(opts: AlertTableOptions): Table {
 /** Two-column label/value table: label cells in ice, values plain. The "kvTable" both Field and Service draw by hand today. */
 export function kvTable(kit: TenantBrandKit, pairs: Array<[string, string]>, labelWidthPct = 30): Table {
   return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    ...fixedColumns([labelWidthPct, 100 - labelWidthPct]),
     rows: pairs.map(
       ([k, v]) =>
         new TableRow({
@@ -540,7 +548,7 @@ export function signatureGrid(kit: TenantBrandKit, opts: SignatureGridOptions): 
     }
     rows.push(new TableRow({ cantSplit: true, children: cells }))
   }
-  return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows })
+  return new Table({ ...fixedColumns(Array(cols).fill(1)), rows })
 }
 
 export interface PhotoGridPhoto {
@@ -573,8 +581,10 @@ function photoCell(photo: PhotoGridPhoto | undefined, widthPx: number, heightPx:
 export function photoGrid(kit: TenantBrandKit, opts: PhotoGridOptions): Table {
   const cols = opts.columns ?? 2
   const widthPct = Math.floor(100 / cols)
-  const widthPx = opts.photoWidthPx ?? 288
-  const heightPx = opts.photoHeightPx ?? 216
+  const askedPx = opts.photoWidthPx ?? 288
+  // A photo wider than its column would be cut off: shrink it to fit, as masthead() does the logo.
+  const widthPx = Math.min(askedPx, Math.floor((A4_CONTENT_WIDTH_PX / cols) * 0.9))
+  const heightPx = Math.round((opts.photoHeightPx ?? 216) * (widthPx / askedPx))
   const rows: TableRow[] = []
   for (let i = 0; i < opts.photos.length; i += cols) {
     const rowPhotos = opts.photos.slice(i, i + cols)
@@ -582,5 +592,5 @@ export function photoGrid(kit: TenantBrandKit, opts: PhotoGridOptions): Table {
     for (let c = 0; c < cols; c++) cells.push(photoCell(rowPhotos[c], widthPx, heightPx, widthPct))
     rows.push(new TableRow({ cantSplit: true, children: cells }))
   }
-  return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: noBorders, rows })
+  return new Table({ ...fixedColumns(Array(cols).fill(1)), borders: noBorders, rows })
 }

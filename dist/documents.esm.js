@@ -215,6 +215,7 @@ __export(docx_exports, {
   createDocument: () => createDocument,
   dataTable: () => dataTable,
   docxStyles: () => docxStyles,
+  fixedColumns: () => fixedColumns,
   footer: () => footer,
   footerText: () => footerText,
   h1: () => h1,
@@ -290,7 +291,7 @@ function docxStyles(kit) {
   const body2 = docFont(kit.fonts.docBody);
   return {
     default: {
-      document: { run: { font: body2, size: 22, color: ink } }
+      document: { run: { font: body2, size: 22, color: ink, language: { value: "en-AU" } } }
     },
     paragraphStyles: [
       {
@@ -455,6 +456,14 @@ function imageRun(opts) {
 }
 var A4_CONTENT_WIDTH_TWIPS = 11906 - 2 * 1134;
 var A4_CONTENT_WIDTH_PX = A4_CONTENT_WIDTH_TWIPS / 15;
+function fixedColumns(shares) {
+  const total = shares.reduce((sum, w) => sum + w, 0) || 100;
+  return {
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    layout: TableLayoutType.FIXED,
+    columnWidths: shares.map((w) => Math.round(A4_CONTENT_WIDTH_TWIPS * w / total))
+  };
+}
 var MASTHEAD_LOGO_COLUMN_PX = A4_CONTENT_WIDTH_PX * 0.32 * 0.9;
 function masthead(kit, opts) {
   const left = [new Paragraph({ style: "DocTitle", children: textRuns(opts.title) })];
@@ -470,7 +479,7 @@ function masthead(kit, opts) {
     );
   }
   return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    ...fixedColumns([68, 32]),
     borders: noBorders,
     rows: [
       new TableRow({
@@ -591,12 +600,8 @@ function dataTable(kit, opts) {
   const n = opts.head.length;
   const widths = opts.widths ?? opts.head.map(() => Math.floor(100 / n));
   const zebra = opts.zebra ?? true;
-  const widthTotal = widths.reduce((sum, w) => sum + w, 0) || 100;
-  const columnWidths = widths.map((w) => Math.round(A4_CONTENT_WIDTH_TWIPS * w / widthTotal));
   return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    layout: TableLayoutType.FIXED,
-    columnWidths,
+    ...fixedColumns(widths),
     rows: [
       new TableRow({ tableHeader: true, cantSplit: true, children: opts.head.map((h, i) => headCell(kit, h, widths[i])) }),
       // Header + first two body rows stay with the row after them (a table starting at the foot of a
@@ -624,7 +629,7 @@ function alertTable(opts) {
 }
 function kvTable(kit, pairs, labelWidthPct = 30) {
   return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
+    ...fixedColumns([labelWidthPct, 100 - labelWidthPct]),
     rows: pairs.map(
       ([k, v]) => new TableRow({
         cantSplit: true,
@@ -690,7 +695,7 @@ function signatureGrid(kit, opts) {
     }
     rows.push(new TableRow({ cantSplit: true, children: cells }));
   }
-  return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, rows });
+  return new Table({ ...fixedColumns(Array(cols).fill(1)), rows });
 }
 function photoCell(photo, widthPx, heightPx, widthPct) {
   if (!photo) {
@@ -705,8 +710,9 @@ function photoCell(photo, widthPx, heightPx, widthPct) {
 function photoGrid(kit, opts) {
   const cols = opts.columns ?? 2;
   const widthPct = Math.floor(100 / cols);
-  const widthPx = opts.photoWidthPx ?? 288;
-  const heightPx = opts.photoHeightPx ?? 216;
+  const askedPx = opts.photoWidthPx ?? 288;
+  const widthPx = Math.min(askedPx, Math.floor(A4_CONTENT_WIDTH_PX / cols * 0.9));
+  const heightPx = Math.round((opts.photoHeightPx ?? 216) * (widthPx / askedPx));
   const rows = [];
   for (let i = 0; i < opts.photos.length; i += cols) {
     const rowPhotos = opts.photos.slice(i, i + cols);
@@ -714,7 +720,7 @@ function photoGrid(kit, opts) {
     for (let c = 0; c < cols; c++) cells.push(photoCell(rowPhotos[c], widthPx, heightPx, widthPct));
     rows.push(new TableRow({ cantSplit: true, children: cells }));
   }
-  return new Table({ width: { size: 100, type: WidthType.PERCENTAGE }, borders: noBorders, rows });
+  return new Table({ ...fixedColumns(Array(cols).fill(1)), borders: noBorders, rows });
 }
 
 // src/docx/layout.ts
@@ -739,7 +745,7 @@ function kpiRow(kit, tiles) {
   const widthPct = Math.floor(100 / Math.max(tiles.length, 1));
   const muted = mutedInk(kit);
   return new Table2({
-    width: { size: 100, type: WidthType2.PERCENTAGE },
+    ...fixedColumns(tiles.map(() => 1)),
     rows: [
       new TableRow2({
         cantSplit: true,
@@ -809,8 +815,11 @@ import { Document, Packer } from "docx";
 function createDocument(kit, opts) {
   const kitFooter = footer(kit, { pageNumbers: opts.pageNumbers });
   const kitHeader = opts.header ? pageHeader(kit, opts.header) : void 0;
+  const creator = cleanLine(opts.creator ?? kit.tenant.displayName);
   return new Document({
-    creator: cleanLine(opts.creator ?? kit.tenant.displayName),
+    creator,
+    lastModifiedBy: creator,
+    // otherwise the library writes "Un-named"
     title: opts.title === void 0 ? void 0 : cleanLine(opts.title),
     description: opts.description === void 0 ? void 0 : cleanLine(opts.description),
     styles: docxStyles(kit),
