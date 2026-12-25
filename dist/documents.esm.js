@@ -196,6 +196,7 @@ __export(docx_exports, {
   DOC_STYLE_IDS: () => DOC_STYLE_IDS,
   FALLBACK_FONT: () => FALLBACK_FONT,
   HAIRLINE: () => HAIRLINE,
+  HEADER_FILL_LUMINANCE_MAX: () => HEADER_FILL_LUMINANCE_MAX,
   STATUS_COLOR: () => STATUS_COLOR,
   STATUS_TINT: () => STATUS_TINT,
   accentOf: () => accentOf,
@@ -218,6 +219,7 @@ __export(docx_exports, {
   pageA4: () => pageA4,
   pageHeader: () => pageHeader,
   photoGrid: () => photoGrid,
+  readableFill: () => readableFill,
   signatureCell: () => signatureCell,
   signatureGrid: () => signatureGrid,
   small: () => small,
@@ -815,8 +817,8 @@ __export(theme_exports, {
 });
 var argb = (hex) => `FF${hex}`;
 function xlsxTheme(kit) {
-  const { primary, ice, ink } = kit.palette;
-  const headFill = tableHeadFill(kit);
+  const { primary, deep, ice, ink } = kit.palette;
+  const headFill = readableFill(luminance(primary) > HEADER_FILL_LUMINANCE_MAX ? deep : primary, ink);
   const thin = { style: "thin", color: { argb: argb("CCCCCC") } };
   return {
     headerFill: { type: "pattern", pattern: "solid", fgColor: { argb: argb(headFill) } },

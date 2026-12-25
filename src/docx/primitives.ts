@@ -253,7 +253,7 @@ export function spacer(): Paragraph {
 
 /** Below this, a primary is too pale to read as a filled header band. Above this, it reads as an oversized black bar. */
 const HEADER_FILL_LUMINANCE_MIN = 0.05
-const HEADER_FILL_LUMINANCE_MAX = 0.75
+export const HEADER_FILL_LUMINANCE_MAX = 0.75
 
 /**
  * Header fill colour for dataTable()'s header row: the kit's primary, unless
@@ -274,7 +274,7 @@ export function tableHeadFill(kit: TenantBrandKit): string {
  * keeping the hue, in 3 % steps until white text clears AA. A fill that already
  * has a readable text colour is returned untouched, so most tenants are unchanged.
  */
-function readableFill(fill: string, ink: string): string {
+export function readableFill(fill: string, ink: string): string {
   if (contrastRatio(textOn(fill, ink), fill) >= 4.5) return fill
   const [r, g, b] = hexToRgb(fill)
   for (let step = 1; step <= 40; step++) {

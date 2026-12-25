@@ -60,3 +60,10 @@ test('xlsxMasthead: a neutral kit has no logo and data starts at row 3', () => {
   assert.equal(xlsx.xlsxMasthead(wb, ws, neutralKit, { title: 'Register', logoBytes: PNG_1x1 }), 3)
   assert.equal(ws.getImages().length, 0)
 })
+
+test('a dark brand colour that already reads stays the Excel header fill', () => {
+  const navyKit = { ...acmeKit, palette: { ...acmeKit.palette, primary: '203060', deep: '8070C0' } }
+  const t = xlsx.xlsxTheme(navyKit)
+  assert.equal(t.headerFill.fgColor.argb, 'FF203060')
+  assert.equal(t.headerFont.color.argb, 'FFFFFFFF')
+})

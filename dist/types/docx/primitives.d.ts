@@ -99,6 +99,7 @@ export declare function h3(text: string, opts?: HeadingOptions): Paragraph;
 export declare function body(text: string): Paragraph;
 export declare function small(text: string): Paragraph;
 export declare function spacer(): Paragraph;
+export declare const HEADER_FILL_LUMINANCE_MAX = 0.75;
 /**
  * Header fill colour for dataTable()'s header row: the kit's primary, unless
  * its luminance falls outside a legible "fill" band — then falls back to
@@ -107,6 +108,13 @@ export declare function spacer(): Paragraph;
  * legitimate brand colour.
  */
 export declare function tableHeadFill(kit: TenantBrandKit): string;
+/**
+ * A mid-tone brand colour can sit where neither white nor
+ * the kit's ink reaches WCAG AA (4.5:1) as header text. Darken it towards black,
+ * keeping the hue, in 3 % steps until white text clears AA. A fill that already
+ * has a readable text colour is returned untouched, so most tenants are unchanged.
+ */
+export declare function readableFill(fill: string, ink: string): string;
 /**
  * A body cell: plain text, `{ text, bold }` to emphasise it (e.g. a failed audit
  * answer), or `{ text, status }` to tint a result cell pass / fail / warn. Colour

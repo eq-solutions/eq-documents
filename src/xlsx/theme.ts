@@ -6,8 +6,8 @@
  */
 import type ExcelJS from 'exceljs'
 import type { LogoAsset, TenantBrandKit } from '@eq-solutions/contracts'
-import { textOn } from '../brand/contrast.js'
-import { tableHeadFill } from '../docx/primitives.js'
+import { luminance, textOn } from '../brand/contrast.js'
+import { HEADER_FILL_LUMINANCE_MAX, readableFill } from '../docx/primitives.js'
 
 type Fill = ExcelJS.Fill
 type Font = Partial<ExcelJS.Font>
@@ -25,8 +25,9 @@ export interface XlsxTheme {
 const argb = (hex: string) => `FF${hex}`
 
 export function xlsxTheme(kit: TenantBrandKit): XlsxTheme {
-  const { primary, ice, ink } = kit.palette
-  const headFill = tableHeadFill(kit) // same readable header fill as the Word tables
+  const { primary, deep, ice, ink } = kit.palette
+  // Too pale to look like a header: use deep, as Word does. A dark primary stays: white text reads on it.
+  const headFill = readableFill(luminance(primary) > HEADER_FILL_LUMINANCE_MAX ? deep : primary, ink)
   const thin: Partial<ExcelJS.Border> = { style: 'thin', color: { argb: argb('CCCCCC') } }
   return {
     headerFill: { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(headFill) } },
@@ -38,7 +39,7 @@ export function xlsxTheme(kit: TenantBrandKit): XlsxTheme {
   }
 }
 
-/** Style a header row: brand fill (tableHeadFill), contrasting bold text, hairline borders. */
+/** Style a header row: brand fill, contrasting bold text, hairline borders. */
 export function applyHeaderRow(row: ExcelJS.Row, theme: XlsxTheme): void {
   row.eachCell((cell) => {
     cell.fill = theme.headerFill

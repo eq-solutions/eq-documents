@@ -18,7 +18,7 @@ export interface XlsxTheme {
     border: Borders;
 }
 export declare function xlsxTheme(kit: TenantBrandKit): XlsxTheme;
-/** Style a header row: brand fill (tableHeadFill), contrasting bold text, hairline borders. */
+/** Style a header row: brand fill, contrasting bold text, hairline borders. */
 export declare function applyHeaderRow(row: ExcelJS.Row, theme: XlsxTheme): void;
 /** Style body rows `from`..`to` (1-based, inclusive): body font, zebra on even offsets, hairline borders. */
 export declare function applyBodyRows(ws: ExcelJS.Worksheet, theme: XlsxTheme, from: number, to: number, columns: number): void;
