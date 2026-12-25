@@ -395,10 +395,10 @@ function cleanLine(value) {
 
 // src/docx/primitives.ts
 var HAIRLINE = "CCCCCC";
-var ALERT_AMBER = "D97706";
+var ALERT_AMBER = "F59E0B";
 var ALERT_INK = "1A1A1A";
 var STATUS_TINT = { pass: "DCFCE7", fail: "FEE2E2", warn: "FEF3C7" };
-var STATUS_COLOR = { pass: "16A34A", fail: "DC2626", warn: ALERT_AMBER };
+var STATUS_COLOR = { pass: "16A34A", fail: "DC2626", warn: "D97706" };
 var hairline = { style: BorderStyle2.SINGLE, size: 4, color: HAIRLINE };
 var borders = { top: hairline, bottom: hairline, left: hairline, right: hairline };
 var noBorder = { style: BorderStyle2.NONE, size: 0, color: "FFFFFF" };

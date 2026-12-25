@@ -17,10 +17,9 @@ export declare const HAIRLINE = "CCCCCC";
  * that tenant's own branded fields — the exact reason eq-field hand-coded
  * this colour in v3.5.576 before this kit existed. Same treatment as HAIRLINE.
  */
-export declare const ALERT_AMBER = "D97706";
+export declare const ALERT_AMBER = "F59E0B";
 /**
- * Text on ALERT_AMBER. White is only 3.2:1 there, too faint for a 9pt row;
- * this is 5.5:1. A neutral near-black rather than any brand's ink, so the
+ * Text on ALERT_AMBER: 8.1:1, where white is only 2.1:1. A neutral near-black rather than any brand's ink, so the
  * rows stay the same for every tenant.
  */
 export declare const ALERT_INK = "1A1A1A";
@@ -28,7 +27,8 @@ export declare const ALERT_INK = "1A1A1A";
  * Fixed pass / fail / warn colours, independent of tenant palette — same
  * reasoning as ALERT_AMBER: a result must read the same for every tenant.
  * TINT = light cell fill (the table's own ink text stays legible on it);
- * COLOR = solid, for large figures (kpiRow values).
+ * COLOR = solid, for large figures (kpiRow values). `warn` is darker than
+ * ALERT_AMBER because it is printed as text on white, not filled behind it.
  */
 export declare const STATUS_TINT: {
     readonly pass: "DCFCE7";
