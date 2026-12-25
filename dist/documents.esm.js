@@ -192,9 +192,11 @@ function textOn(fillHex, inkHex) {
 var docx_exports = {};
 __export(docx_exports, {
   ALERT_AMBER: () => ALERT_AMBER,
+  ALERT_INK: () => ALERT_INK,
   DOC_STYLE_IDS: () => DOC_STYLE_IDS,
   FALLBACK_FONT: () => FALLBACK_FONT,
   HAIRLINE: () => HAIRLINE,
+  HEADER_FILL_LUMINANCE_MAX: () => HEADER_FILL_LUMINANCE_MAX,
   STATUS_COLOR: () => STATUS_COLOR,
   STATUS_TINT: () => STATUS_TINT,
   accentOf: () => accentOf,
@@ -217,6 +219,7 @@ __export(docx_exports, {
   pageA4: () => pageA4,
   pageHeader: () => pageHeader,
   photoGrid: () => photoGrid,
+  readableFill: () => readableFill,
   signatureCell: () => signatureCell,
   signatureGrid: () => signatureGrid,
   small: () => small,
@@ -394,9 +397,10 @@ function cleanLine(value) {
 
 // src/docx/primitives.ts
 var HAIRLINE = "CCCCCC";
-var ALERT_AMBER = "D97706";
+var ALERT_AMBER = "F59E0B";
+var ALERT_INK = "1A1A1A";
 var STATUS_TINT = { pass: "DCFCE7", fail: "FEE2E2", warn: "FEF3C7" };
-var STATUS_COLOR = { pass: "16A34A", fail: "DC2626", warn: ALERT_AMBER };
+var STATUS_COLOR = { pass: "16A34A", fail: "DC2626", warn: "D97706" };
 var hairline = { style: BorderStyle2.SINGLE, size: 4, color: HAIRLINE };
 var borders = { top: hairline, bottom: hairline, left: hairline, right: hairline };
 var noBorder = { style: BorderStyle2.NONE, size: 0, color: "FFFFFF" };
@@ -587,7 +591,7 @@ function alertCell(text) {
     borders,
     shading: { type: ShadingType.CLEAR, fill: ALERT_AMBER, color: "auto" },
     verticalAlign: VerticalAlign.CENTER,
-    children: [new Paragraph({ style: "DocTableCell", children: textRuns(text, { bold: true, color: "FFFFFF" }) })]
+    children: [new Paragraph({ style: "DocTableCell", children: textRuns(text, { bold: true, color: ALERT_INK }) })]
   });
 }
 function alertTable(opts) {
@@ -813,8 +817,8 @@ __export(theme_exports, {
 });
 var argb = (hex) => `FF${hex}`;
 function xlsxTheme(kit) {
-  const { primary, ice, ink } = kit.palette;
-  const headFill = tableHeadFill(kit);
+  const { primary, deep, ice, ink } = kit.palette;
+  const headFill = readableFill(luminance(primary) > HEADER_FILL_LUMINANCE_MAX ? deep : primary, ink);
   const thin = { style: "thin", color: { argb: argb("CCCCCC") } };
   return {
     headerFill: { type: "pattern", pattern: "solid", fgColor: { argb: argb(headFill) } },
@@ -1025,6 +1029,7 @@ function allowedHex(kit) {
     "FFFFFF",
     HAIRLINE,
     ALERT_AMBER,
+    ALERT_INK,
     ...Object.values(STATUS_TINT),
     ...Object.values(STATUS_COLOR),
     mutedInk(kit),

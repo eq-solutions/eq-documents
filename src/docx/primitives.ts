@@ -41,16 +41,23 @@ export const HAIRLINE = 'CCCCCC'
  * that tenant's own branded fields — the exact reason eq-field hand-coded
  * this colour in v3.5.576 before this kit existed. Same treatment as HAIRLINE.
  */
-export const ALERT_AMBER = 'D97706'
+export const ALERT_AMBER = 'F59E0B'
+
+/**
+ * Text on ALERT_AMBER: 8.1:1, where white is only 2.1:1. A neutral near-black rather than any brand's ink, so the
+ * rows stay the same for every tenant.
+ */
+export const ALERT_INK = '1A1A1A'
 
 /**
  * Fixed pass / fail / warn colours, independent of tenant palette — same
  * reasoning as ALERT_AMBER: a result must read the same for every tenant.
  * TINT = light cell fill (the table's own ink text stays legible on it);
- * COLOR = solid, for large figures (kpiRow values).
+ * COLOR = solid, for large figures (kpiRow values). `warn` is darker than
+ * ALERT_AMBER because it is printed as text on white, not filled behind it.
  */
 export const STATUS_TINT = { pass: 'DCFCE7', fail: 'FEE2E2', warn: 'FEF3C7' } as const
-export const STATUS_COLOR = { pass: '16A34A', fail: 'DC2626', warn: ALERT_AMBER } as const
+export const STATUS_COLOR = { pass: '16A34A', fail: 'DC2626', warn: 'D97706' } as const
 export type StatusKind = keyof typeof STATUS_TINT
 
 const hairline: IBorderOptions = { style: BorderStyle.SINGLE, size: 4, color: HAIRLINE }
@@ -246,7 +253,7 @@ export function spacer(): Paragraph {
 
 /** Below this, a primary is too pale to read as a filled header band. Above this, it reads as an oversized black bar. */
 const HEADER_FILL_LUMINANCE_MIN = 0.05
-const HEADER_FILL_LUMINANCE_MAX = 0.75
+export const HEADER_FILL_LUMINANCE_MAX = 0.75
 
 /**
  * Header fill colour for dataTable()'s header row: the kit's primary, unless
@@ -267,7 +274,7 @@ export function tableHeadFill(kit: TenantBrandKit): string {
  * keeping the hue, in 3 % steps until white text clears AA. A fill that already
  * has a readable text colour is returned untouched, so most tenants are unchanged.
  */
-function readableFill(fill: string, ink: string): string {
+export function readableFill(fill: string, ink: string): string {
   if (contrastRatio(textOn(fill, ink), fill) >= 4.5) return fill
   const [r, g, b] = hexToRgb(fill)
   for (let step = 1; step <= 40; step++) {
@@ -390,12 +397,12 @@ function alertCell(text: string): TableCell {
     borders,
     shading: { type: ShadingType.CLEAR, fill: ALERT_AMBER, color: 'auto' },
     verticalAlign: VerticalAlign.CENTER,
-    children: [new Paragraph({ style: 'DocTableCell', children: textRuns(text, { bold: true, color: 'FFFFFF' }) })],
+    children: [new Paragraph({ style: 'DocTableCell', children: textRuns(text, { bold: true, color: ALERT_INK }) })],
   })
 }
 
 /**
- * Alert table: one full-width amber row per line, bold white text, for a
+ * Alert table: one full-width amber row per line, bold dark text, for a
  * regulatory/safety flag that must stand out regardless of tenant brand —
  * e.g. WHS Reg Schedule 3 High-Risk Construction Work categories in a
  * Prestart. Not part of the "white on kit-primary" dataTable/kvTable

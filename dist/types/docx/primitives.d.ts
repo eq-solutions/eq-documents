@@ -17,12 +17,18 @@ export declare const HAIRLINE = "CCCCCC";
  * that tenant's own branded fields — the exact reason eq-field hand-coded
  * this colour in v3.5.576 before this kit existed. Same treatment as HAIRLINE.
  */
-export declare const ALERT_AMBER = "D97706";
+export declare const ALERT_AMBER = "F59E0B";
+/**
+ * Text on ALERT_AMBER: 8.1:1, where white is only 2.1:1. A neutral near-black rather than any brand's ink, so the
+ * rows stay the same for every tenant.
+ */
+export declare const ALERT_INK = "1A1A1A";
 /**
  * Fixed pass / fail / warn colours, independent of tenant palette — same
  * reasoning as ALERT_AMBER: a result must read the same for every tenant.
  * TINT = light cell fill (the table's own ink text stays legible on it);
- * COLOR = solid, for large figures (kpiRow values).
+ * COLOR = solid, for large figures (kpiRow values). `warn` is darker than
+ * ALERT_AMBER because it is printed as text on white, not filled behind it.
  */
 export declare const STATUS_TINT: {
     readonly pass: "DCFCE7";
@@ -93,6 +99,7 @@ export declare function h3(text: string, opts?: HeadingOptions): Paragraph;
 export declare function body(text: string): Paragraph;
 export declare function small(text: string): Paragraph;
 export declare function spacer(): Paragraph;
+export declare const HEADER_FILL_LUMINANCE_MAX = 0.75;
 /**
  * Header fill colour for dataTable()'s header row: the kit's primary, unless
  * its luminance falls outside a legible "fill" band — then falls back to
@@ -101,6 +108,13 @@ export declare function spacer(): Paragraph;
  * legitimate brand colour.
  */
 export declare function tableHeadFill(kit: TenantBrandKit): string;
+/**
+ * A mid-tone brand colour can sit where neither white nor
+ * the kit's ink reaches WCAG AA (4.5:1) as header text. Darken it towards black,
+ * keeping the hue, in 3 % steps until white text clears AA. A fill that already
+ * has a readable text colour is returned untouched, so most tenants are unchanged.
+ */
+export declare function readableFill(fill: string, ink: string): string;
 /**
  * A body cell: plain text, `{ text, bold }` to emphasise it (e.g. a failed audit
  * answer), or `{ text, status }` to tint a result cell pass / fail / warn. Colour
@@ -134,7 +148,7 @@ export interface AlertTableOptions {
     lines: string[];
 }
 /**
- * Alert table: one full-width amber row per line, bold white text, for a
+ * Alert table: one full-width amber row per line, bold dark text, for a
  * regulatory/safety flag that must stand out regardless of tenant brand —
  * e.g. WHS Reg Schedule 3 High-Risk Construction Work categories in a
  * Prestart. Not part of the "white on kit-primary" dataTable/kvTable
