@@ -29,6 +29,7 @@ export declare const ALERT_INK = "1A1A1A";
  * TINT = light cell fill (the table's own ink text stays legible on it);
  * COLOR = solid, for large figures (kpiRow values). `warn` is darker than
  * ALERT_AMBER because it is printed as text on white, not filled behind it.
+ * Each COLOR is at least 4.5:1 on white, and 3:1 (large text) on any `softFill`.
  */
 export declare const STATUS_TINT: {
     readonly pass: "DCFCE7";
@@ -36,9 +37,9 @@ export declare const STATUS_TINT: {
     readonly warn: "FEF3C7";
 };
 export declare const STATUS_COLOR: {
-    readonly pass: "16A34A";
+    readonly pass: "15803D";
     readonly fail: "DC2626";
-    readonly warn: "D97706";
+    readonly warn: "B45309";
 };
 export type StatusKind = keyof typeof STATUS_TINT;
 /**
@@ -57,13 +58,18 @@ export interface ImageRunOptions {
     mime: ImageMime;
     widthPx: number;
     heightPx: number;
+    /** What the picture is. Names it in the file, so the brand check can tell it from an unlabelled logo. */
+    kind?: 'photo' | 'signature' | 'picture';
+    /** Description read out by screen readers. Defaults to the kind. */
+    alt?: string;
 }
 /**
  * Generic inline image run at a caller-given display size — unlike logoRun,
  * takes no LogoAsset and does no aspect-ratio derivation; the caller decides
  * the box (matches docx-builder.js's imgRun, which places signatures/photos
  * at a fixed EMU size regardless of the source image's own dimensions).
- * Deliberately untagged (no altText) so preflight's logo-ratio check ignores it.
+ * Never tagged `kit-logo`, so preflight's logo checks ignore it. Without a
+ * `kind` or `alt` it is an unlabelled picture and the logo check says so.
  */
 export declare function imageRun(opts: ImageRunOptions): ImageRun;
 export interface MastheadOptions {

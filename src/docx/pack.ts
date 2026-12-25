@@ -3,6 +3,7 @@
  * context we are in. `toBlob` is the browser path (eq-field, eq-shell client);
  * `toBuffer` is the server path (eq-service, Netlify functions).
  */
+import JSZip from 'jszip'
 import { Document, Packer, type ISectionOptions } from 'docx'
 import type { TenantBrandKit } from '@eq-solutions/contracts'
 import { cleanLine } from '../text.js'
@@ -40,14 +41,51 @@ export function createDocument(kit: TenantBrandKit, opts: CreateDocumentOptions)
   })
 }
 
-export function toBlob(doc: Document): Promise<Blob> {
-  return Packer.toBlob(doc)
+const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+const PICTURE_ID = /(<wp:docPr\b[^>]*?\bid=")[^"]*(")/g
+const BOOKMARK_ID = /(<w:bookmark(Start|End)\b[^>]*?\bw:id=")([^"]*)(")/g
+
+/**
+ * The docx library gives every picture and every bookmark id 1. The file format
+ * requires each to be unique, across the body, headers and footers. Renumbering
+ * what was written also covers pictures an app placed with the library's own ImageRun.
+ * Returns undefined when there is nothing to change.
+ */
+async function withUniqueIds(bytes: Uint8Array): Promise<Uint8Array | undefined> {
+  const zip = await JSZip.loadAsync(bytes)
+  let pictures = 0
+  let bookmarks = 0
+  for (const name of Object.keys(zip.files).filter((p) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(p))) {
+    const xml = await zip.file(name)!.async('string')
+    if (!xml.includes('<wp:docPr') && !xml.includes('<w:bookmarkStart')) continue
+    // An end mark takes the number of the latest open start that had the same id.
+    const openMarks = new Map<string, number[]>()
+    const fixed = xml
+      .replace(PICTURE_ID, (_, before, after) => `${before}${++pictures}${after}`)
+      .replace(BOOKMARK_ID, (all, before, kind, id, after) => {
+        const waiting = openMarks.get(id) ?? []
+        openMarks.set(id, waiting)
+        if (kind === 'Start') waiting.push(++bookmarks)
+        const n = kind === 'Start' ? bookmarks : waiting.pop()
+        return n === undefined ? all : `${before}${n}${after}`
+      })
+    zip.file(name, fixed)
+  }
+  return pictures > 1 || bookmarks > 1 ? zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }) : undefined
 }
 
-export function toBuffer(doc: Document): Promise<Buffer> {
-  return Packer.toBuffer(doc)
+export async function toBlob(doc: Document): Promise<Blob> {
+  const blob = await Packer.toBlob(doc)
+  // Through bytes, not the Blob itself: jszip can only read a Blob where FileReader exists.
+  const fixed = await withUniqueIds(new Uint8Array(await blob.arrayBuffer()))
+  return fixed ? new Blob([fixed as BlobPart], { type: DOCX_MIME }) : blob
 }
 
-export function toUint8Array(doc: Document): Promise<Uint8Array> {
-  return Packer.toBuffer(doc).then((b) => new Uint8Array(b))
+export async function toUint8Array(doc: Document): Promise<Uint8Array> {
+  const bytes = new Uint8Array(await Packer.toBuffer(doc))
+  return (await withUniqueIds(bytes)) ?? bytes
+}
+
+export async function toBuffer(doc: Document): Promise<Buffer> {
+  return Buffer.from(await toUint8Array(doc))
 }

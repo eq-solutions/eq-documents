@@ -16,6 +16,7 @@ __export(brand_exports, {
   meetsAAA: () => meetsAAA,
   mimeFromUrl: () => mimeFromUrl,
   normalise: () => normalise,
+  readableText: () => readableText,
   textOn: () => textOn,
   withMeasuredLogos: () => withMeasuredLogos
 });
@@ -64,8 +65,8 @@ function normalisePalette(raw) {
   const o = asRecord(raw);
   const neutralised = [];
   const pick = (k) => {
-    const hex = toHex6(o[k]);
-    if (hex) return hex;
+    const hex2 = toHex6(o[k]);
+    if (hex2) return hex2;
     neutralised.push(k);
     return NEUTRAL_BRAND_KIT.palette[k];
   };
@@ -160,16 +161,16 @@ function fromHandoffClaims(tenant, claims) {
 }
 
 // src/brand/contrast.ts
-function hexToRgb(hex) {
-  const s = hex.replace(/^#/, "");
+function hexToRgb(hex2) {
+  const s = hex2.replace(/^#/, "");
   return [parseInt(s.slice(0, 2), 16), parseInt(s.slice(2, 4), 16), parseInt(s.slice(4, 6), 16)];
 }
 function channel(c) {
   const v = c / 255;
   return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
 }
-function luminance(hex) {
-  const [r, g, b] = hexToRgb(hex);
+function luminance(hex2) {
+  const [r, g, b] = hexToRgb(hex2);
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 function contrastRatio(a, b) {
@@ -187,6 +188,14 @@ function meetsAAA(fg, bg) {
 function textOn(fillHex, inkHex) {
   return contrastRatio("FFFFFF", fillHex) >= contrastRatio(inkHex, fillHex) ? "FFFFFF" : inkHex;
 }
+function readableText(hex2, surfaceHex = "FFFFFF", min = 4.5) {
+  const rgb = hexToRgb(hex2);
+  for (let step = 0; step < 100; step++) {
+    const c = step === 0 ? hex2 : rgb.map((v) => Math.round(v * (100 - step) / 100).toString(16).padStart(2, "0")).join("").toUpperCase();
+    if (contrastRatio(c, surfaceHex) >= min) return c;
+  }
+  return "000000";
+}
 
 // src/docx/index.ts
 var docx_exports = {};
@@ -202,6 +211,7 @@ __export(docx_exports, {
   accentOf: () => accentOf,
   alertTable: () => alertTable,
   body: () => body,
+  brandText: () => brandText,
   createDocument: () => createDocument,
   dataTable: () => dataTable,
   docxStyles: () => docxStyles,
@@ -256,10 +266,13 @@ var DOC_STYLE_IDS = [
 function accentOf(kit) {
   return kit.palette.accent ?? kit.palette.deep;
 }
+function brandText(kit, role, surface = "FFFFFF") {
+  return readableText(role === "accent" ? accentOf(kit) : kit.palette[role], surface);
+}
 function mutedInk(kit) {
   const ink = kit.palette.ink;
   const mix = (i) => Math.round(parseInt(ink.slice(i, i + 2), 16) * 0.6 + 255 * 0.4);
-  return [0, 2, 4].map((i) => mix(i).toString(16).padStart(2, "0")).join("").toUpperCase();
+  return readableText([0, 2, 4].map((i) => mix(i).toString(16).padStart(2, "0")).join("").toUpperCase(), softFill(kit));
 }
 function softFill(kit) {
   if (luminance(kit.palette.ice) >= SOFT_FILL_LUMINANCE_MIN) return kit.palette.ice;
@@ -269,7 +282,9 @@ function softFill(kit) {
 }
 var SOFT_FILL_LUMINANCE_MIN = 0.7;
 function docxStyles(kit) {
-  const { primary, deep, ink } = kit.palette;
+  const primary = brandText(kit, "primary");
+  const deep = brandText(kit, "deep");
+  const ink = brandText(kit, "ink", softFill(kit));
   const accent = accentOf(kit);
   const heading2 = docFont(kit.fonts.heading);
   const body2 = docFont(kit.fonts.docBody);
@@ -400,7 +415,7 @@ var HAIRLINE = "CCCCCC";
 var ALERT_AMBER = "F59E0B";
 var ALERT_INK = "1A1A1A";
 var STATUS_TINT = { pass: "DCFCE7", fail: "FEE2E2", warn: "FEF3C7" };
-var STATUS_COLOR = { pass: "16A34A", fail: "DC2626", warn: "D97706" };
+var STATUS_COLOR = { pass: "15803D", fail: "DC2626", warn: "B45309" };
 var hairline = { style: BorderStyle2.SINGLE, size: 4, color: HAIRLINE };
 var borders = { top: hairline, bottom: hairline, left: hairline, right: hairline };
 var noBorder = { style: BorderStyle2.NONE, size: 0, color: "FFFFFF" };
@@ -429,7 +444,14 @@ function imageType(mime) {
   return mime === "image/jpeg" ? "jpg" : mime.slice("image/".length);
 }
 function imageRun(opts) {
-  return new ImageRun({ type: imageType(opts.mime), data: opts.bytes, transformation: { width: opts.widthPx, height: opts.heightPx } });
+  const kind = opts.kind ?? (opts.alt ? "picture" : void 0);
+  const description = cleanLine(opts.alt) || (kind ?? "");
+  return new ImageRun({
+    type: imageType(opts.mime),
+    data: opts.bytes,
+    transformation: { width: opts.widthPx, height: opts.heightPx },
+    altText: kind ? { name: `kit-${kind}`, title: kind, description } : void 0
+  });
 }
 var A4_CONTENT_WIDTH_TWIPS = 11906 - 2 * 1134;
 var A4_CONTENT_WIDTH_PX = A4_CONTENT_WIDTH_TWIPS / 15;
@@ -631,7 +653,9 @@ function signatureCell(kit, opts) {
         bytes: opts.sig.bytes,
         mime: opts.sig.mime,
         widthPx: opts.sigWidthPx ?? 144,
-        heightPx: opts.sigHeightPx ?? 48
+        heightPx: opts.sigHeightPx ?? 48,
+        kind: "signature",
+        alt: `Signature: ${cleanLine(opts.name)}`
       })
     ]
   }) : new Paragraph({ style: "DocTableCell", children: [new TextRun("")] });
@@ -673,7 +697,7 @@ function photoCell(photo, widthPx, heightPx, widthPct) {
     return new TableCell({ width: { size: widthPct, type: WidthType.PERCENTAGE }, borders: noBorders, children: [new Paragraph("")] });
   }
   const children = [
-    new Paragraph({ alignment: AlignmentType2.CENTER, children: [imageRun({ bytes: photo.bytes, mime: photo.mime, widthPx, heightPx })] })
+    new Paragraph({ alignment: AlignmentType2.CENTER, children: [imageRun({ bytes: photo.bytes, mime: photo.mime, widthPx, heightPx, kind: "photo", alt: photo.caption })] })
   ];
   if (photo.caption) children.push(new Paragraph({ style: "DocSmall", alignment: AlignmentType2.CENTER, children: textRuns(photo.caption) }));
   return new TableCell({ width: { size: widthPct, type: WidthType.PERCENTAGE }, borders: noBorders, children });
@@ -729,7 +753,7 @@ function kpiRow(kit, tiles) {
               new Paragraph2({
                 alignment: AlignmentType3.CENTER,
                 spacing: { before: 120 },
-                children: textRuns(t.value, { bold: true, size: 44, color: t.status ? STATUS_COLOR[t.status] : kit.palette.primary })
+                children: textRuns(t.value, { bold: true, size: 44, color: t.status ? STATUS_COLOR[t.status] : brandText(kit, "primary", softFill(kit)) })
               }),
               new Paragraph2({
                 alignment: AlignmentType3.CENTER,
@@ -757,7 +781,7 @@ function toc(kit, entries, title = "Contents") {
         children: [
           new InternalHyperlink({
             anchor: e.anchor,
-            children: textRuns(e.label, { color: kit.palette.primary, underline: {} })
+            children: textRuns(e.label, { color: brandText(kit, "primary"), underline: {} })
           })
         ]
       })
@@ -780,6 +804,7 @@ function pageHeader(kit, opts) {
 }
 
 // src/docx/pack.ts
+import JSZip from "jszip";
 import { Document, Packer } from "docx";
 function createDocument(kit, opts) {
   const kitFooter = footer(kit, { pageNumbers: opts.pageNumbers });
@@ -797,14 +822,39 @@ function createDocument(kit, opts) {
     }))
   });
 }
-function toBlob(doc) {
-  return Packer.toBlob(doc);
+var DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+var PICTURE_ID = /(<wp:docPr\b[^>]*?\bid=")[^"]*(")/g;
+var BOOKMARK_ID = /(<w:bookmark(Start|End)\b[^>]*?\bw:id=")([^"]*)(")/g;
+async function withUniqueIds(bytes) {
+  const zip = await JSZip.loadAsync(bytes);
+  let pictures = 0;
+  let bookmarks = 0;
+  for (const name of Object.keys(zip.files).filter((p) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(p))) {
+    const xml = await zip.file(name).async("string");
+    if (!xml.includes("<wp:docPr") && !xml.includes("<w:bookmarkStart")) continue;
+    const openMarks = /* @__PURE__ */ new Map();
+    const fixed = xml.replace(PICTURE_ID, (_, before, after) => `${before}${++pictures}${after}`).replace(BOOKMARK_ID, (all, before, kind, id, after) => {
+      const waiting = openMarks.get(id) ?? [];
+      openMarks.set(id, waiting);
+      if (kind === "Start") waiting.push(++bookmarks);
+      const n = kind === "Start" ? bookmarks : waiting.pop();
+      return n === void 0 ? all : `${before}${n}${after}`;
+    });
+    zip.file(name, fixed);
+  }
+  return pictures > 1 || bookmarks > 1 ? zip.generateAsync({ type: "uint8array", compression: "DEFLATE" }) : void 0;
 }
-function toBuffer(doc) {
-  return Packer.toBuffer(doc);
+async function toBlob(doc) {
+  const blob = await Packer.toBlob(doc);
+  const fixed = await withUniqueIds(new Uint8Array(await blob.arrayBuffer()));
+  return fixed ? new Blob([fixed], { type: DOCX_MIME }) : blob;
 }
-function toUint8Array(doc) {
-  return Packer.toBuffer(doc).then((b) => new Uint8Array(b));
+async function toUint8Array(doc) {
+  const bytes = new Uint8Array(await Packer.toBuffer(doc));
+  return await withUniqueIds(bytes) ?? bytes;
+}
+async function toBuffer(doc) {
+  return Buffer.from(await toUint8Array(doc));
 }
 
 // src/xlsx/theme.ts
@@ -815,7 +865,7 @@ __export(theme_exports, {
   xlsxMasthead: () => xlsxMasthead,
   xlsxTheme: () => xlsxTheme
 });
-var argb = (hex) => `FF${hex}`;
+var argb = (hex2) => `FF${hex2}`;
 function xlsxTheme(kit) {
   const { primary, deep, ice, ink } = kit.palette;
   const headFill = readableFill(luminance(primary) > HEADER_FILL_LUMINANCE_MAX ? deep : primary, ink);
@@ -824,8 +874,8 @@ function xlsxTheme(kit) {
     headerFill: { type: "pattern", pattern: "solid", fgColor: { argb: argb(headFill) } },
     headerFont: { name: kit.fonts.docBody, bold: true, color: { argb: argb(textOn(headFill, ink)) }, size: 10 },
     zebraFill: { type: "pattern", pattern: "solid", fgColor: { argb: argb(ice) } },
-    bodyFont: { name: kit.fonts.docBody, color: { argb: argb(ink) }, size: 10 },
-    titleFont: { name: kit.fonts.heading, bold: true, color: { argb: argb(primary) }, size: 16 },
+    bodyFont: { name: kit.fonts.docBody, color: { argb: argb(readableText(ink, ice)) }, size: 10 },
+    titleFont: { name: kit.fonts.heading, bold: true, color: { argb: argb(brandText(kit, "primary")) }, size: 16 },
     border: { top: thin, bottom: thin, left: thin, right: thin }
   };
 }
@@ -862,7 +912,7 @@ function xlsxMasthead(wb, ws, kit, opts) {
     ws.mergeCells(2, 1, 2, Math.max(1, span - 2));
     const st = ws.getCell(2, 1);
     st.value = opts.subtitle;
-    st.font = { ...theme.bodyFont, color: { argb: argb(kit.palette.deep) } };
+    st.font = { ...theme.bodyFont, color: { argb: argb(brandText(kit, "deep")) } };
     next = 3;
   }
   if (opts.logoBytes && kit.logos.light) {
@@ -888,7 +938,7 @@ __export(fillDocx_exports, {
   replaceLoopByTag: () => replaceLoopByTag,
   replaceSdtByTag: () => replaceSdtByTag
 });
-import JSZip from "jszip";
+import JSZip2 from "jszip";
 function escapeXml(s) {
   return cleanText(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
 }
@@ -923,7 +973,7 @@ function listSdtTags(xml) {
   return tags;
 }
 async function fillDocx(template, bindings) {
-  const zip = await JSZip.loadAsync(template);
+  const zip = await JSZip2.loadAsync(template);
   const parts = Object.keys(zip.files).filter((p) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(p));
   const filled = /* @__PURE__ */ new Set();
   for (const part of parts) {
@@ -991,7 +1041,7 @@ function replaceLoopByTag(xml, tag, items) {
   return { xml: out, count: 1 };
 }
 async function fillDocxWithLoops(template, bindings, loops) {
-  const zip = await JSZip.loadAsync(template);
+  const zip = await JSZip2.loadAsync(template);
   const parts = Object.keys(zip.files).filter((p) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(p));
   const loopsFilled = /* @__PURE__ */ new Set();
   for (const part of parts) {
@@ -1017,7 +1067,89 @@ __export(check_exports, {
   preflight: () => preflight,
   preflightDocx: () => preflightDocx
 });
-import JSZip2 from "jszip";
+import JSZip3 from "jszip";
+
+// src/preflight/contrast.ts
+var attr = (tag, name) => new RegExp(`\\bw:${name}="([^"]*)"`).exec(tag)?.[1];
+var hex = (v) => v && /^[0-9A-Fa-f]{6}$/.test(v) ? v.toUpperCase() : void 0;
+var isOn = (tag) => !/^(0|false|off)$/.test(attr(tag, "val") ?? "1");
+function readProp(p, name, tag) {
+  if (name === "w:color") p.colour = hex(attr(tag, "val")) ?? "AUTO";
+  else if (name === "w:shd") p.fill = hex(attr(tag, "fill"));
+  else if (name === "w:sz") p.size = Number(attr(tag, "val"));
+  else if (name === "w:b") p.bold = isOn(tag);
+}
+function readProps(xml) {
+  const p = {};
+  for (const m of xml.matchAll(/<(w:(?:color|shd|sz|b))\b[^>]*>/g)) readProp(p, m[1], m[0]);
+  return p;
+}
+function merge(base, over) {
+  return { colour: over.colour ?? base.colour, fill: over.fill ?? base.fill, size: over.size ?? base.size, bold: over.bold ?? base.bold };
+}
+function styleReader(stylesXml) {
+  const defaults = readProps(stylesXml.match(/<w:rPrDefault>[\s\S]*?<\/w:rPrDefault>/)?.[0] ?? "");
+  const styles = /* @__PURE__ */ new Map();
+  let normal;
+  for (const m of stylesXml.matchAll(/<w:style\b([^>]*)>([\s\S]*?)<\/w:style>/g)) {
+    const id = attr(m[1], "styleId");
+    if (!id) continue;
+    if (attr(m[1], "type") === "paragraph" && /^(1|true|on)$/.test(attr(m[1], "default") ?? "")) normal = id;
+    styles.set(id, { basedOn: /<w:basedOn\b[^>]*\bw:val="([^"]*)"/.exec(m[2])?.[1], props: readProps(m[2]) });
+  }
+  const resolve = (id, depth = 0) => {
+    const s = id === void 0 ? void 0 : styles.get(id);
+    return s && depth < 12 ? merge(resolve(s.basedOn, depth + 1), s.props) : {};
+  };
+  return { paragraph: (id) => merge(defaults, resolve(id ?? normal)), character: (id) => resolve(id) };
+}
+function hardToRead(xml, styles) {
+  const found = /* @__PURE__ */ new Map();
+  const cells = [];
+  const paras = [];
+  const runs = [];
+  const open = [];
+  for (const m of xml.matchAll(/<(\/?)([\w:]+)([^>]*?)(\/?)>([^<]*)/g)) {
+    const [tag, close, name, , selfClosing, text] = m;
+    if (close) {
+      open.pop();
+      if (name === "w:tc") cells.pop();
+      else if (name === "w:p") paras.pop();
+      else if (name === "w:r") runs.pop();
+      continue;
+    }
+    const parent = open[open.length - 1];
+    const grandparent = open[open.length - 2];
+    if (!selfClosing) {
+      open.push(name);
+      if (name === "w:tc") cells.push(void 0);
+      else if (name === "w:p") paras.push(styles.paragraph());
+      else if (name === "w:r") runs.push({});
+    }
+    const para = paras[paras.length - 1];
+    const run = runs[runs.length - 1];
+    if (parent === "w:tcPr" && name === "w:shd") cells[cells.length - 1] = hex(attr(tag, "fill"));
+    else if (parent === "w:pPr" && para) {
+      if (name === "w:pStyle") Object.assign(para, styles.paragraph(attr(tag, "val")));
+      else if (name === "w:shd") para.fill = hex(attr(tag, "fill"));
+    } else if (parent === "w:rPr" && run && grandparent === "w:r") {
+      if (name === "w:rStyle") Object.assign(run, styles.character(attr(tag, "val")));
+      else readProp(run, name, tag);
+    } else if (name === "w:t" && text.trim() && para) {
+      const p = merge(para, run ?? {});
+      if (!p.colour || p.colour === "AUTO") continue;
+      const fill = p.fill ?? [...cells].reverse().find((c) => c !== void 0) ?? "FFFFFF";
+      const ratio = contrastRatio(p.colour, fill);
+      const size = p.size ?? 20;
+      const large = size >= 36 || p.bold === true && size >= 28;
+      const key = `${p.colour}/${fill}`;
+      if (ratio < (large ? 3 : 4.5) && !found.has(key)) found.set(key, { text: text.trim().slice(0, 40), colour: p.colour, fill, ratio });
+    }
+  }
+  return [...found.values()];
+}
+
+// src/preflight/check.ts
 function allowedHex(kit) {
   const s = /* @__PURE__ */ new Set([
     kit.palette.primary,
@@ -1036,7 +1168,24 @@ function allowedHex(kit) {
     "AUTO"
   ]);
   if (kit.palette.accent) s.add(kit.palette.accent);
+  for (const role of ["primary", "deep", "accent", "ink"]) {
+    s.add(brandText(kit, role)).add(brandText(kit, role, softFill(kit)));
+  }
+  s.add(readableText(kit.palette.ink, kit.palette.ice));
   return s;
+}
+var oneLine = (s) => cleanLine(s).replace(/\s+/g, " ");
+var COMPANY = /(?:[A-Z0-9][\w&'’.()-]*\s+(?:(?:and|of|the|&)\s+)?){1,6}(?:Pty\.?\s+(?:Ltd|Limited)|Ltd|Limited|Inc|LLC|GmbH|Corporation)\b/g;
+function unexpectedInFooter(kit, footerText2, expected) {
+  let text = oneLine(footerText2);
+  const known = [kit.tenant.legalName, kit.tenant.displayName, ...expected].map(oneLine).filter(Boolean);
+  for (const name of known.sort((a, b) => b.length - a.length)) text = text.split(name).join(" | ");
+  const found = [...text.matchAll(COMPANY)].map((m) => m[0].trim());
+  const abn = kit.legal.abn?.replace(/\D/g, "");
+  if (abn) {
+    for (const m of text.matchAll(/\bABN:?\s*(\d(?:\s?\d){10})\b/gi)) if (m[1].replace(/\D/g, "") !== abn) found.push(m[0]);
+  }
+  return [...new Set(found)];
 }
 function sameBytes(a, b) {
   return a.length === b.length && a.every((v, i) => v === b[i]);
@@ -1051,12 +1200,15 @@ function preflight(kit, facts, opts = {}) {
   const expectedLogos = opts.logoBytes === void 0 ? void 0 : (Array.isArray(opts.logoBytes) ? opts.logoBytes : [opts.logoBytes]).map(toBytes);
   const wrongImages = expectedLogos ? (facts.logoImages ?? []).filter((img) => !expectedLogos.some((e) => sameBytes(e, img))) : [];
   const placed = Math.max(facts.logoPlacements?.length ?? 0, facts.logoImages?.length ?? 0);
-  const logoChecked = placed === 0 || facts.logoSources !== void 0 || expectedLogos !== void 0 && facts.logoImages?.length === placed;
+  const unlabelled = facts.unlabelledPictures ?? 0;
+  const logosCompared = placed === 0 || facts.logoSources !== void 0 || expectedLogos !== void 0 && facts.logoImages?.length === placed;
+  const logoChecked = logosCompared && unlabelled === 0;
+  const notChecked = unlabelled > 0 ? `not checked: ${unlabelled} unlabelled picture${unlabelled === 1 ? "" : "s"}` : "not checked";
   checks.push({
     id: "logo",
     pass: badLogos.length === 0 && wrongImages.length === 0,
     checked: logoChecked,
-    detail: badLogos.length ? `logo not from kit: ${badLogos.join(", ")}` : wrongImages.length ? "embedded logo is not the expected image" : logoChecked ? void 0 : "not checked"
+    detail: badLogos.length ? `logo not from kit: ${badLogos.join(", ")}` : wrongImages.length ? "embedded logo is not the expected image" : logoChecked ? void 0 : notChecked
   });
   const ratios = [kit.logos.light, kit.logos.dark, kit.logos.mark].flatMap((l) => l ? [l.widthPx / l.heightPx] : []);
   const badRatio = (facts.logoPlacements ?? []).filter((p) => ratios.length > 0 && !ratios.some((r) => Math.abs(p.width / p.height - r) / r <= 0.02));
@@ -1066,16 +1218,20 @@ function preflight(kit, facts, opts = {}) {
   const headFill = tableHeadFill(kit);
   const headFg = textOn(headFill, kit.palette.ink);
   const headContrast = contrastRatio(headFg, headFill);
-  const paletteDetail = foreign.length ? `colours outside kit: ${foreign.join(", ")}` : headContrast < 4.5 ? `${headFg === "FFFFFF" ? "white" : "ink"} on header fill is ${headContrast.toFixed(1)}:1` : void 0;
-  checks.push({ id: "palette", pass: foreign.length === 0 && headContrast >= 4.5, detail: paletteDetail });
+  const hard = facts.hardToRead ?? [];
+  const hardDetail = hard.map((h) => `"${h.text}" is ${h.ratio.toFixed(1)}:1 (${h.colour} on ${h.fill})`).join(", ");
+  const paletteDetail = foreign.length ? `colours outside kit: ${foreign.join(", ")}` : headContrast < 4.5 ? `${headFg === "FFFFFF" ? "white" : "ink"} on header fill is ${headContrast.toFixed(1)}:1` : hard.length ? `hard to read: ${hardDetail}` : void 0;
+  checks.push({ id: "palette", pass: foreign.length === 0 && headContrast >= 4.5 && hard.length === 0, detail: paletteDetail });
   const kitFonts = /* @__PURE__ */ new Set([kit.fonts.heading, kit.fonts.body, kit.fonts.docBody, FALLBACK_FONT]);
   const badFonts = [...new Set(facts.usedFonts)].filter((f) => !kitFonts.has(f));
   checks.push({ id: "fonts", pass: badFonts.length === 0, detail: badFonts.length ? `fonts outside kit: ${badFonts.join(", ")}` : void 0 });
   checks.push({ id: "flat", pass: !facts.hasEffects, detail: facts.hasEffects ? "gradient/shadow/effect present" : void 0 });
-  const footerOk = facts.hasFooter && (facts.footerText ?? "").includes(cleanLine(kit.tenant.legalName).replace(/\s+/g, " "));
-  checks.push({ id: "footer", pass: footerOk, detail: !facts.hasFooter ? "no footer" : footerOk ? void 0 : `footer does not carry "${kit.tenant.legalName}"` });
+  const carriesName = facts.hasFooter && (facts.footerText ?? "").includes(oneLine(kit.tenant.legalName));
+  const others = unexpectedInFooter(kit, facts.footerText ?? "", opts.footerCompanies ?? []);
+  const footerOk = carriesName && others.length === 0;
+  checks.push({ id: "footer", pass: footerOk, detail: !facts.hasFooter ? "no footer" : !carriesName ? `footer does not carry "${kit.tenant.legalName}"` : others.length ? `footer also names ${others.join(", ")}` : void 0 });
   const ok = checks.every((c) => c.pass);
-  const line = "Brand check: " + checks.map((c) => c.pass && c.checked === false ? `\u2013 ${c.id} (not checked)` : c.pass ? `\u2713 ${c.id}` : `\u2717 ${c.id} \u2192 ${c.detail ?? "failed"}`).join(" ");
+  const line = "Brand check: " + checks.map((c) => c.pass && c.checked === false ? `\u2013 ${c.id} (${c.detail ?? "not checked"})` : c.pass ? `\u2713 ${c.id}` : `\u2717 ${c.id} \u2192 ${c.detail ?? "failed"}`).join(" ");
   return { ok, checks, line };
 }
 var HEX_ATTR = /w:(?:color|fill|themeColor)="([0-9A-Fa-f]{6}|auto)"/g;
@@ -1084,6 +1240,8 @@ var FONT_ATTR = /w:(?:ascii|hAnsi|cs|eastAsia)="([^"]+)"/g;
 var EFFECT_TAGS = /<w:(?:shadow|glow|reflection|effect|gradFill|outline|emboss|imprint)[\s/>]|<a:gradFill|<a:effectLst>\s*<a:/;
 var DRAWING_BLOCK = /<w:drawing>[\s\S]*?<\/w:drawing>/g;
 var KIT_LOGO_DOC_PR = /<wp:docPr[^>]*\bname="kit-logo"/;
+var DOC_PR_NAME = /<wp:docPr[^>]*\bname="([^"]*)"/;
+var DEFAULT_PICTURE_NAME = /^(?:(?:picture|image|graphic)\s*\d*)?$/i;
 var EMBED = /<a:blip\b[^>]*\br:embed="([^"]+)"/;
 var EXTENT = /<wp:extent\s+cx="(\d+)"\s+cy="(\d+)"/;
 function kitStyles(xml) {
@@ -1101,7 +1259,7 @@ async function embeddedImage(zip, part, relId) {
   return target ? zip.file(target.startsWith("/") ? target.slice(1) : `word/${target}`)?.async("uint8array") : void 0;
 }
 async function extractFacts(docx) {
-  const zip = await JSZip2.loadAsync(docx);
+  const zip = await JSZip3.loadAsync(docx);
   const parts = Object.keys(zip.files).filter((p) => /^word\/(document|styles|header\d*|footer\d*|numbering)\.xml$/.test(p));
   const usedHex = /* @__PURE__ */ new Set();
   const usedFonts = /* @__PURE__ */ new Set();
@@ -1110,6 +1268,9 @@ async function extractFacts(docx) {
   let footerText2 = "";
   const logoPlacements = [];
   const logoImages = [];
+  const unreadable = [];
+  let unlabelledPictures = 0;
+  const styles = styleReader(await zip.file("word/styles.xml")?.async("string") ?? "");
   for (const part of parts) {
     const xml = await zip.file(part).async("string");
     for (const m of xml.matchAll(HEX_ATTR)) usedHex.add(m[1].toUpperCase());
@@ -1117,19 +1278,24 @@ async function extractFacts(docx) {
     for (const m of xml.matchAll(FONT_ATTR)) usedFonts.add(m[1]);
     if (EFFECT_TAGS.test(xml)) hasEffects = true;
     for (const block of xml.matchAll(DRAWING_BLOCK)) {
-      if (!KIT_LOGO_DOC_PR.test(block[0])) continue;
+      if (!KIT_LOGO_DOC_PR.test(block[0])) {
+        if (EMBED.test(block[0]) && DEFAULT_PICTURE_NAME.test(DOC_PR_NAME.exec(block[0])?.[1].trim() ?? "")) unlabelledPictures++;
+        continue;
+      }
       const m = EXTENT.exec(block[0]);
       if (m) logoPlacements.push({ width: Number(m[1]), height: Number(m[2]) });
       const relId = EMBED.exec(block[0])?.[1];
       const image = relId ? await embeddedImage(zip, part, relId) : void 0;
       if (image) logoImages.push(image);
     }
+    unlabelledPictures += xml.match(/<v:imagedata\b/g)?.length ?? 0;
+    if (/^word\/(document|header\d*|footer\d*)\.xml$/.test(part)) unreadable.push(...hardToRead(xml, styles));
     if (/^word\/footer\d*\.xml$/.test(part)) {
       hasFooter = true;
       footerText2 += decodeXml(xml.replace(/<[^>]+>/g, " "));
     }
   }
-  return { usedHex: [...usedHex], usedFonts: [...usedFonts], hasEffects, hasFooter, footerText: footerText2.replace(/\s+/g, " ").trim(), logoPlacements, logoImages };
+  return { usedHex: [...usedHex], usedFonts: [...usedFonts], hasEffects, hasFooter, footerText: footerText2.replace(/\s+/g, " ").trim(), logoPlacements, logoImages, unlabelledPictures, hardToRead: unreadable };
 }
 async function preflightDocx(kit, docx, opts) {
   return preflight(kit, await extractFacts(docx), opts);

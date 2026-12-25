@@ -55,9 +55,10 @@ export const ALERT_INK = '1A1A1A'
  * TINT = light cell fill (the table's own ink text stays legible on it);
  * COLOR = solid, for large figures (kpiRow values). `warn` is darker than
  * ALERT_AMBER because it is printed as text on white, not filled behind it.
+ * Each COLOR is at least 4.5:1 on white, and 3:1 (large text) on any `softFill`.
  */
 export const STATUS_TINT = { pass: 'DCFCE7', fail: 'FEE2E2', warn: 'FEF3C7' } as const
-export const STATUS_COLOR = { pass: '16A34A', fail: 'DC2626', warn: 'D97706' } as const
+export const STATUS_COLOR = { pass: '15803D', fail: 'DC2626', warn: 'B45309' } as const
 export type StatusKind = keyof typeof STATUS_TINT
 
 const hairline: IBorderOptions = { style: BorderStyle.SINGLE, size: 4, color: HAIRLINE }
@@ -113,6 +114,10 @@ export interface ImageRunOptions {
   mime: ImageMime
   widthPx: number
   heightPx: number
+  /** What the picture is. Names it in the file, so the brand check can tell it from an unlabelled logo. */
+  kind?: 'photo' | 'signature' | 'picture'
+  /** Description read out by screen readers. Defaults to the kind. */
+  alt?: string
 }
 
 /**
@@ -120,10 +125,18 @@ export interface ImageRunOptions {
  * takes no LogoAsset and does no aspect-ratio derivation; the caller decides
  * the box (matches docx-builder.js's imgRun, which places signatures/photos
  * at a fixed EMU size regardless of the source image's own dimensions).
- * Deliberately untagged (no altText) so preflight's logo-ratio check ignores it.
+ * Never tagged `kit-logo`, so preflight's logo checks ignore it. Without a
+ * `kind` or `alt` it is an unlabelled picture and the logo check says so.
  */
 export function imageRun(opts: ImageRunOptions): ImageRun {
-  return new ImageRun({ type: imageType(opts.mime), data: opts.bytes as Buffer, transformation: { width: opts.widthPx, height: opts.heightPx } })
+  const kind = opts.kind ?? (opts.alt ? 'picture' : undefined)
+  const description = cleanLine(opts.alt) || (kind ?? '')
+  return new ImageRun({
+    type: imageType(opts.mime),
+    data: opts.bytes as Buffer,
+    transformation: { width: opts.widthPx, height: opts.heightPx },
+    altText: kind ? { name: `kit-${kind}`, title: kind, description } : undefined,
+  })
 }
 
 export interface MastheadOptions {
@@ -466,6 +479,8 @@ export function signatureCell(kit: TenantBrandKit, opts: SignatureCellOptions): 
             mime: opts.sig.mime,
             widthPx: opts.sigWidthPx ?? 144,
             heightPx: opts.sigHeightPx ?? 48,
+            kind: 'signature',
+            alt: `Signature: ${cleanLine(opts.name)}`,
           }),
         ],
       })
@@ -548,7 +563,7 @@ function photoCell(photo: PhotoGridPhoto | undefined, widthPx: number, heightPx:
     return new TableCell({ width: { size: widthPct, type: WidthType.PERCENTAGE }, borders: noBorders, children: [new Paragraph('')] })
   }
   const children: Paragraph[] = [
-    new Paragraph({ alignment: AlignmentType.CENTER, children: [imageRun({ bytes: photo.bytes, mime: photo.mime, widthPx, heightPx })] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, children: [imageRun({ bytes: photo.bytes, mime: photo.mime, widthPx, heightPx, kind: 'photo', alt: photo.caption })] }),
   ]
   if (photo.caption) children.push(new Paragraph({ style: 'DocSmall', alignment: AlignmentType.CENTER, children: textRuns(photo.caption) }))
   return new TableCell({ width: { size: widthPct, type: WidthType.PERCENTAGE }, borders: noBorders, children })

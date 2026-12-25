@@ -23,7 +23,7 @@ import {
 import type { TenantBrandKit } from '@eq-solutions/contracts'
 import { cleanLine, cleanText } from '../text.js'
 import { HAIRLINE, STATUS_COLOR, h1, textRuns, type StatusKind } from './primitives.js'
-import { mutedInk, softFill } from './styles.js'
+import { brandText, mutedInk, softFill } from './styles.js'
 
 const hairline: IBorderOptions = { style: BorderStyle.SINGLE, size: 4, color: HAIRLINE }
 const borders = { top: hairline, bottom: hairline, left: hairline, right: hairline }
@@ -59,7 +59,7 @@ export function kpiRow(kit: TenantBrandKit, tiles: KpiTile[]): Table {
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
                   spacing: { before: 120 },
-                  children: textRuns(t.value, { bold: true, size: 44, color: t.status ? STATUS_COLOR[t.status] : kit.palette.primary }),
+                  children: textRuns(t.value, { bold: true, size: 44, color: t.status ? STATUS_COLOR[t.status] : brandText(kit, 'primary', softFill(kit)) }),
                 }),
                 new Paragraph({
                   alignment: AlignmentType.CENTER,
@@ -98,7 +98,7 @@ export function toc(kit: TenantBrandKit, entries: TocEntry[], title = 'Contents'
           children: [
             new InternalHyperlink({
               anchor: e.anchor,
-              children: textRuns(e.label, { color: kit.palette.primary, underline: {} }),
+              children: textRuns(e.label, { color: brandText(kit, 'primary'), underline: {} }),
             }),
           ],
         }),

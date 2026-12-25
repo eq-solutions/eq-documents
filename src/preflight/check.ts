@@ -11,10 +11,13 @@
  */
 import JSZip from 'jszip'
 import type { TenantBrandKit } from '@eq-solutions/contracts'
-import { contrastRatio, textOn } from '../brand/contrast.js'
+import { contrastRatio, readableText, textOn } from '../brand/contrast.js'
 import { ALERT_AMBER, ALERT_INK, HAIRLINE, STATUS_COLOR, STATUS_TINT, tableHeadFill } from '../docx/primitives.js'
 import { cleanLine } from '../text.js'
-import { FALLBACK_FONT, mutedInk, softFill } from '../docx/styles.js'
+import { FALLBACK_FONT, brandText, mutedInk, softFill } from '../docx/styles.js'
+import { hardToRead, styleReader, type HardToRead } from './contrast.js'
+
+export type { HardToRead }
 
 export type CheckId = 'logo' | 'ratio' | 'palette' | 'fonts' | 'flat' | 'footer'
 
@@ -41,6 +44,10 @@ export interface DocumentFacts {
   logoImages?: Uint8Array[]
   /** Placed logo sizes (px or EMU — only the ratio matters). */
   logoPlacements?: Array<{ width: number; height: number }>
+  /** Pictures in the file that nothing identifies: no kit tag, and no name beyond Word's own "Picture 1". Any of them could be a logo. */
+  unlabelledPictures?: number
+  /** Text too close in colour to what is behind it. */
+  hardToRead?: HardToRead[]
   /** Every colour hex used for text, fills, borders. Uppercase bare hex. */
   usedHex: string[]
   /** Every font family name used. */
@@ -71,12 +78,40 @@ export function allowedHex(kit: TenantBrandKit): Set<string> {
     'AUTO',
   ])
   if (kit.palette.accent) s.add(kit.palette.accent)
+  // A pale brand colour is darkened when it is used as text: on the page, or on the kit's own soft fill.
+  for (const role of ['primary', 'deep', 'accent', 'ink'] as const) {
+    s.add(brandText(kit, role)).add(brandText(kit, role, softFill(kit)))
+  }
+  s.add(readableText(kit.palette.ink, kit.palette.ice))
   return s
 }
 
 export interface PreflightOptions {
   /** Bytes of the logo(s) the document should carry. Without them (or `logoSources`) a placed logo is reported as not checked. */
   logoBytes?: Uint8Array | ArrayBuffer | Array<Uint8Array | ArrayBuffer>
+  /** Other companies the footer is meant to name, e.g. the customer a report is for. */
+  footerCompanies?: string[]
+}
+
+const oneLine = (s: string): string => cleanLine(s).replace(/\s+/g, ' ')
+
+/** One to six capitalised words ending in a company suffix. */
+const COMPANY = /(?:[A-Z0-9][\w&'’.()-]*\s+(?:(?:and|of|the|&)\s+)?){1,6}(?:Pty\.?\s+(?:Ltd|Limited)|Ltd|Limited|Inc|LLC|GmbH|Corporation)\b/g
+
+/**
+ * Company names and ABNs in the footer that are neither the kit's nor expected.
+ * Only names with a company suffix can be recognised, so a bare trading name goes unseen.
+ */
+function unexpectedInFooter(kit: TenantBrandKit, footerText: string, expected: string[]): string[] {
+  let text = oneLine(footerText)
+  const known = [kit.tenant.legalName, kit.tenant.displayName, ...expected].map(oneLine).filter(Boolean)
+  for (const name of known.sort((a, b) => b.length - a.length)) text = text.split(name).join(' | ')
+  const found = [...text.matchAll(COMPANY)].map((m) => m[0].trim())
+  const abn = kit.legal.abn?.replace(/\D/g, '')
+  if (abn) {
+    for (const m of text.matchAll(/\bABN:?\s*(\d(?:\s?\d){10})\b/gi)) if (m[1].replace(/\D/g, '') !== abn) found.push(m[0])
+  }
+  return [...new Set(found)]
 }
 
 function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
@@ -97,12 +132,16 @@ export function preflight(kit: TenantBrandKit, facts: DocumentFacts, opts: Prefl
   const wrongImages = expectedLogos ? (facts.logoImages ?? []).filter((img) => !expectedLogos.some((e) => sameBytes(e, img))) : []
   const placed = Math.max(facts.logoPlacements?.length ?? 0, facts.logoImages?.length ?? 0)
   // An embedded logo no longer knows its URL, so without something to compare it with we cannot say it is right.
-  const logoChecked = placed === 0 || facts.logoSources !== undefined || (expectedLogos !== undefined && facts.logoImages?.length === placed)
+  const unlabelled = facts.unlabelledPictures ?? 0
+  const logosCompared = placed === 0 || facts.logoSources !== undefined || (expectedLogos !== undefined && facts.logoImages?.length === placed)
+  // An unlabelled picture could be anyone's logo. Say so instead of ticking.
+  const logoChecked = logosCompared && unlabelled === 0
+  const notChecked = unlabelled > 0 ? `not checked: ${unlabelled} unlabelled picture${unlabelled === 1 ? '' : 's'}` : 'not checked'
   checks.push({
     id: 'logo',
     pass: badLogos.length === 0 && wrongImages.length === 0,
     checked: logoChecked,
-    detail: badLogos.length ? `logo not from kit: ${badLogos.join(', ')}` : wrongImages.length ? 'embedded logo is not the expected image' : logoChecked ? undefined : 'not checked',
+    detail: badLogos.length ? `logo not from kit: ${badLogos.join(', ')}` : wrongImages.length ? 'embedded logo is not the expected image' : logoChecked ? undefined : notChecked,
   })
 
   // 2 ratio — placed logos keep the stored aspect ratio of one of the kit's logos within 2 %.
@@ -120,8 +159,10 @@ export function preflight(kit: TenantBrandKit, facts: DocumentFacts, opts: Prefl
   const headFill = tableHeadFill(kit)
   const headFg = textOn(headFill, kit.palette.ink)
   const headContrast = contrastRatio(headFg, headFill)
-  const paletteDetail = foreign.length ? `colours outside kit: ${foreign.join(', ')}` : headContrast < 4.5 ? `${headFg === 'FFFFFF' ? 'white' : 'ink'} on header fill is ${headContrast.toFixed(1)}:1` : undefined
-  checks.push({ id: 'palette', pass: foreign.length === 0 && headContrast >= 4.5, detail: paletteDetail })
+  const hard = facts.hardToRead ?? []
+  const hardDetail = hard.map((h) => `"${h.text}" is ${h.ratio.toFixed(1)}:1 (${h.colour} on ${h.fill})`).join(', ')
+  const paletteDetail = foreign.length ? `colours outside kit: ${foreign.join(', ')}` : headContrast < 4.5 ? `${headFg === 'FFFFFF' ? 'white' : 'ink'} on header fill is ${headContrast.toFixed(1)}:1` : hard.length ? `hard to read: ${hardDetail}` : undefined
+  checks.push({ id: 'palette', pass: foreign.length === 0 && headContrast >= 4.5 && hard.length === 0, detail: paletteDetail })
 
   // 4 fonts — the kit's three families, plus FALLBACK_FONT (the font-fallback
   // safety net's eastAsia/cs pin for a heading/docBody font outside SAFE_FONTS).
@@ -133,11 +174,13 @@ export function preflight(kit: TenantBrandKit, facts: DocumentFacts, opts: Prefl
   checks.push({ id: 'flat', pass: !facts.hasEffects, detail: facts.hasEffects ? 'gradient/shadow/effect present' : undefined })
 
   // 6 footer — present, carries the legal name; never a different company's name.
-  const footerOk = facts.hasFooter && (facts.footerText ?? '').includes(cleanLine(kit.tenant.legalName).replace(/\s+/g, ' '))
-  checks.push({ id: 'footer', pass: footerOk, detail: !facts.hasFooter ? 'no footer' : footerOk ? undefined : `footer does not carry "${kit.tenant.legalName}"` })
+  const carriesName = facts.hasFooter && (facts.footerText ?? '').includes(oneLine(kit.tenant.legalName))
+  const others = unexpectedInFooter(kit, facts.footerText ?? '', opts.footerCompanies ?? [])
+  const footerOk = carriesName && others.length === 0
+  checks.push({ id: 'footer', pass: footerOk, detail: !facts.hasFooter ? 'no footer' : !carriesName ? `footer does not carry "${kit.tenant.legalName}"` : others.length ? `footer also names ${others.join(', ')}` : undefined })
 
   const ok = checks.every((c) => c.pass)
-  const line = 'Brand check: ' + checks.map((c) => (c.pass && c.checked === false ? `– ${c.id} (not checked)` : c.pass ? `✓ ${c.id}` : `✗ ${c.id} → ${c.detail ?? 'failed'}`)).join(' ')
+  const line = 'Brand check: ' + checks.map((c) => (c.pass && c.checked === false ? `– ${c.id} (${c.detail ?? 'not checked'})` : c.pass ? `✓ ${c.id}` : `✗ ${c.id} → ${c.detail ?? 'failed'}`)).join(' ')
   return { ok, checks, line }
 }
 
@@ -150,6 +193,9 @@ const EFFECT_TAGS = /<w:(?:shadow|glow|reflection|effect|gradFill|outline|emboss
 // docPr name and must never be graded as a logo's aspect ratio.
 const DRAWING_BLOCK = /<w:drawing>[\s\S]*?<\/w:drawing>/g
 const KIT_LOGO_DOC_PR = /<wp:docPr[^>]*\bname="kit-logo"/
+const DOC_PR_NAME = /<wp:docPr[^>]*\bname="([^"]*)"/
+/** What Word itself calls a picture nobody named. */
+const DEFAULT_PICTURE_NAME = /^(?:(?:picture|image|graphic)\s*\d*)?$/i
 const EMBED = /<a:blip\b[^>]*\br:embed="([^"]+)"/
 const EXTENT = /<wp:extent\s+cx="(\d+)"\s+cy="(\d+)"/
 
@@ -187,6 +233,9 @@ export async function extractFacts(docx: Uint8Array | ArrayBuffer | Blob): Promi
   let footerText = ''
   const logoPlacements: Array<{ width: number; height: number }> = []
   const logoImages: Uint8Array[] = []
+  const unreadable: HardToRead[] = []
+  let unlabelledPictures = 0
+  const styles = styleReader((await zip.file('word/styles.xml')?.async('string')) ?? '')
   for (const part of parts) {
     const xml = await zip.file(part)!.async('string')
     for (const m of xml.matchAll(HEX_ATTR)) usedHex.add(m[1].toUpperCase())
@@ -194,19 +243,25 @@ export async function extractFacts(docx: Uint8Array | ArrayBuffer | Blob): Promi
     for (const m of xml.matchAll(FONT_ATTR)) usedFonts.add(m[1])
     if (EFFECT_TAGS.test(xml)) hasEffects = true
     for (const block of xml.matchAll(DRAWING_BLOCK)) {
-      if (!KIT_LOGO_DOC_PR.test(block[0])) continue // signature/photo — not a logo, skip the ratio check
+      if (!KIT_LOGO_DOC_PR.test(block[0])) {
+        // A labelled signature, photo or customer logo is not the kit's logo, so its shape is not graded.
+        if (EMBED.test(block[0]) && DEFAULT_PICTURE_NAME.test(DOC_PR_NAME.exec(block[0])?.[1].trim() ?? '')) unlabelledPictures++
+        continue
+      }
       const m = EXTENT.exec(block[0])
       if (m) logoPlacements.push({ width: Number(m[1]), height: Number(m[2]) })
       const relId = EMBED.exec(block[0])?.[1]
       const image = relId ? await embeddedImage(zip, part, relId) : undefined
       if (image) logoImages.push(image)
     }
+    unlabelledPictures += xml.match(/<v:imagedata\b/g)?.length ?? 0 // pictures in the older VML form carry no name
+    if (/^word\/(document|header\d*|footer\d*)\.xml$/.test(part)) unreadable.push(...hardToRead(xml, styles))
     if (/^word\/footer\d*\.xml$/.test(part)) {
       hasFooter = true
       footerText += decodeXml(xml.replace(/<[^>]+>/g, ' '))
     }
   }
-  return { usedHex: [...usedHex], usedFonts: [...usedFonts], hasEffects, hasFooter, footerText: footerText.replace(/\s+/g, ' ').trim(), logoPlacements, logoImages }
+  return { usedHex: [...usedHex], usedFonts: [...usedFonts], hasEffects, hasFooter, footerText: footerText.replace(/\s+/g, ' ').trim(), logoPlacements, logoImages, unlabelledPictures, hardToRead: unreadable }
 }
 
 /** Run the six checks against the bytes of a generated .docx. */

@@ -15,6 +15,7 @@ consume this package on `main` today (see Consuming below).
 | `brand.withMeasuredLogos(result, measure)` | Fills logo dimensions from a caller-supplied measurer for legacy URLs. |
 | `brand.fromHandoffClaims(tenant, claims)` | Adapter for eq-service's Shell→Service JWT brand claims. |
 | `brand.contrastRatio / meetsAA / textOn` | WCAG helpers (moved from eq-shell `src/lib/contrast.ts`). |
+| `brand.readableText(hex, surface?)` / `docx.brandText(kit, role, surface?)` | A brand colour as text, darkened only as far as it needs to reach 4.5:1. Every kit style uses it. **An app that colours its own text must too**: `kit.palette.*` is for fills and rules. |
 | `docx.docxStyles(kit)` | Named Word styles from the kit: `DocTitle DocSubtitle DocH1 DocH2 DocBody DocSmall DocTableHead DocTableCell DocFooter`. The styles gallery in Word shows them; one edit restyles the file. |
 | `docx.createDocument(kit, …)` | `docx` Document with those styles, A4/2 cm, and the kit's legal footer on every section. |
 | `docx.masthead / footer / h1 / h2 / body / small / kvTable / dataTable / logoRun` | The shared vocabulary eq-field's `docx-builder.js` and eq-service's `lib/reports/*` each hand-roll today. Logo height is always derived from the **stored** aspect ratio. |
@@ -23,7 +24,7 @@ consume this package on `main` today (see Consuming below).
 | `docx.toBlob / toBuffer / toUint8Array` | Browser and server serialisation. |
 | `xlsx.xlsxTheme / applyHeaderRow / applyBodyRows / xlsxMasthead` | exceljs styling from the kit (lifted from eq-shell's compliance register). ESM only. |
 | `template.fillDocx(bytes, bindings)` | Fill a tenant-authored letterhead `.docx` by content-control **tag** (body, headers, footers). No sentinel strings. Templates come from tenant storage, never an app repo. |
-| `preflight.preflightDocx(kit, bytes)` | The six-line brand check on the bytes actually written: `Brand check: ✓ logo ✓ ratio ✓ palette ✓ fonts ✓ flat ✓ footer`. CI runs it on golden documents. Pass `{ logoBytes }` to compare the embedded logo; without it a placed logo reads `– logo (not checked)`. |
+| `preflight.preflightDocx(kit, bytes)` | The six-line brand check on the bytes actually written: `Brand check: ✓ logo ✓ ratio ✓ palette ✓ fonts ✓ flat ✓ footer`. CI runs it on golden documents. Pass `{ logoBytes }` to compare the embedded logo; without it a placed logo reads `– logo (not checked)`, and so does any picture with no label (give `imageRun` a `kind`, or an `ImageRun` an `altText` name). `palette` also fails text that is hard to read on its background. `footer` also fails a second company name or ABN; pass `{ footerCompanies }` for a customer the footer is meant to name. |
 
 ## Consuming
 
@@ -51,6 +52,20 @@ purpose (Field has no spreadsheet writer; size budget 600 KB, currently ~480 KB)
 - Caller text is cleaned once (`src/text.ts`): line breaks are kept, characters
   Word can't open are removed, null becomes blank.
 - Flat: no gradients, shadows or effects. `preflight` fails on them.
+
+## Proof
+
+Every pull request builds sample documents for four made-up brands (`proof/samples.mjs`), then:
+
+1. **Validity.** Microsoft's Open XML validator must find no errors. It is also run on a deliberately broken file, which it must reject.
+2. **Looks.** Each page is drawn and compared with `proof/approved/`. Any visible change fails until it is approved.
+
+To approve a change you meant: look at the `page-pictures` artifact on the run, then
+`npm run proof:samples && npm run proof:pages -- --approve` (needs Docker and
+poppler 24.02, as on Ubuntu 24.04) and commit `proof/approved/`.
+
+What this does not prove: pages are drawn by LibreOffice, the converter the apps
+use for PDFs, not by Word. Spreadsheets are not covered.
 
 ## Developing
 

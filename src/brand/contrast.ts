@@ -38,3 +38,17 @@ export function meetsAAA(fg: string, bg: string): boolean {
 export function textOn(fillHex: string, inkHex: string): string {
   return contrastRatio('FFFFFF', fillHex) >= contrastRatio(inkHex, fillHex) ? 'FFFFFF' : inkHex
 }
+
+/**
+ * `hex` if it reads on `surfaceHex`, otherwise the same colour darkened, one
+ * per cent at a time, until it does. Keeps the hue. Default 4.5:1, the WCAG AA
+ * minimum for text of any size.
+ */
+export function readableText(hex: string, surfaceHex = 'FFFFFF', min = 4.5): string {
+  const rgb = hexToRgb(hex)
+  for (let step = 0; step < 100; step++) {
+    const c = step === 0 ? hex : rgb.map((v) => Math.round((v * (100 - step)) / 100).toString(16).padStart(2, '0')).join('').toUpperCase()
+    if (contrastRatio(c, surfaceHex) >= min) return c
+  }
+  return '000000'
+}

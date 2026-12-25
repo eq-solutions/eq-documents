@@ -72,3 +72,17 @@ export const PNG_1x1 = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
   'base64',
 )
+
+/** A pale primary and a mid-tone deep: unreadable as text on white unless darkened. */
+export const paleTextKit = {
+  ...acmeKit,
+  tenant: { ...acmeKit.tenant, id: 'pale-text-1', slug: 'pale-text', legalName: 'Yellow Co Pty Ltd', displayName: 'Yellow Co' },
+  palette: { primary: 'FFE066', deep: 'C79A00', ice: 'FFF8DC', ink: '1A1A2E' },
+}
+
+/** A light sky blue: 2.7:1 on white, under even the large-text minimum. */
+export const skyKit = {
+  ...acmeKit,
+  tenant: { ...acmeKit.tenant, id: 'sky-1', slug: 'sky', legalName: 'Sky Co Pty Ltd', displayName: 'Sky Co' },
+  palette: { primary: '3DA8D8', deep: '2986B4', ice: 'EAF5FB', ink: '1A1A2E' },
+}

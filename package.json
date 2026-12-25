@@ -1,25 +1,45 @@
 {
   "name": "@eq-solutions/documents",
-  "version": "0.1.16",
+  "version": "0.1.17",
   "private": false,
   "license": "UNLICENSED",
   "author": "CDC Solutions Pty Ltd",
   "description": "Shared branded-document engine for the EQ suite. Turns a TenantBrandKit (@eq-solutions/contracts) into named Word styles, docx primitives, exceljs themes, an SDT template filler and a six-line brand preflight. Dual-built: ESM for bundled apps (eq-shell, eq-service), a self-contained IIFE for eq-field's no-bundler browser context.",
   "type": "module",
-  "repository": { "type": "git", "url": "git+https://github.com/eq-solutions/eq-documents.git" },
-  "keywords": ["eq-solutions", "documents", "docx", "xlsx", "brand", "tenant"],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eq-solutions/eq-documents.git"
+  },
+  "keywords": [
+    "eq-solutions",
+    "documents",
+    "docx",
+    "xlsx",
+    "brand",
+    "tenant"
+  ],
   "main": "dist/documents.esm.js",
   "types": "dist/types/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/types/index.d.ts", "default": "./dist/documents.esm.js" },
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "default": "./dist/documents.esm.js"
+    },
     "./iife": "./dist/documents.iife.js",
     "./package.json": "./package.json"
   },
-  "files": ["dist/", "src/", "build.mjs", "README.md"],
+  "files": [
+    "dist/",
+    "src/",
+    "build.mjs",
+    "README.md"
+  ],
   "scripts": {
     "build": "node build.mjs && tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
+    "proof:samples": "node proof/samples.mjs",
+    "proof:pages": "node proof/pages.mjs",
     "prepublishOnly": "npm run build && npm test"
   },
   "dependencies": {
@@ -34,8 +54,14 @@
     "@eq-solutions/contracts": "github:eq-solutions/eq-contracts#v0.2.0",
     "@types/node": "^22",
     "esbuild": "^0.24.0",
+    "pixelmatch": "^8.0.0",
+    "pngjs": "^7.0.0",
     "typescript": "^5"
   },
-  "publishConfig": { "access": "restricted" },
-  "engines": { "node": ">=18" }
+  "publishConfig": {
+    "access": "restricted"
+  },
+  "engines": {
+    "node": ">=18"
+  }
 }
