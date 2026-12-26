@@ -866,14 +866,17 @@ async function toBuffer(doc) {
   return Buffer.from(await toUint8Array(doc));
 }
 
-// src/xlsx/theme.ts
-var theme_exports = {};
-__export(theme_exports, {
+// src/xlsx/index.ts
+var xlsx_exports = {};
+__export(xlsx_exports, {
+  TABLE_HEADER_ROW: () => TABLE_HEADER_ROW,
   applyBodyRows: () => applyBodyRows,
   applyHeaderRow: () => applyHeaderRow,
-  xlsxMasthead: () => xlsxMasthead,
+  tableSheet: () => tableSheet,
   xlsxTheme: () => xlsxTheme
 });
+
+// src/xlsx/theme.ts
 var argb = (hex2) => `FF${hex2}`;
 function xlsxTheme(kit) {
   const { primary, deep, ice, ink } = kit.palette;
@@ -908,33 +911,71 @@ function applyBodyRows(ws, theme, from, to, columns) {
     }
   }
 }
-function xlsxMasthead(wb, ws, kit, opts) {
+
+// src/xlsx/sheet.ts
+var TABLE_HEADER_ROW = 5;
+var LOGO_BOX = { width: 170, height: 38 };
+function fitLogo(asset) {
+  const scale = Math.min(LOGO_BOX.width / asset.widthPx, LOGO_BOX.height / asset.heightPx, 1);
+  return { width: Math.round(asset.widthPx * scale), height: Math.round(asset.heightPx * scale) };
+}
+function tableSheet(wb, kit, opts) {
   const theme = xlsxTheme(kit);
-  const span = opts.span ?? 6;
-  ws.mergeCells(1, 1, 1, Math.max(1, span - 2));
-  const title = ws.getCell(1, 1);
-  title.value = opts.title;
-  title.font = theme.titleFont;
-  ws.getRow(1).height = 30;
-  let next = 2;
-  if (opts.subtitle) {
-    ws.mergeCells(2, 1, 2, Math.max(1, span - 2));
-    const st = ws.getCell(2, 1);
-    st.value = opts.subtitle;
-    st.font = { ...theme.bodyFont, color: { argb: argb(brandText(kit, "deep")) } };
-    next = 3;
+  const company = cleanLine(kit.tenant.displayName);
+  const title = cleanLine(opts.title);
+  const last = opts.columns.length;
+  const name = cleanLine(opts.name).replace(/[\\/?*[\]:]/g, " ").slice(0, 31).replace(/^'+|'+$/g, "").trim();
+  const ws = wb.addWorksheet(name || "Sheet", {
+    views: [{ state: "frozen", ySplit: TABLE_HEADER_ROW }],
+    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${TABLE_HEADER_ROW}:${TABLE_HEADER_ROW}` },
+    // In a footer & starts a code, so a real one is written twice.
+    headerFooter: { oddFooter: `&L${company.replace(/&/g, "&&")}&RPage &P of &N` }
+  });
+  wb.creator || (wb.creator = company);
+  wb.lastModifiedBy || (wb.lastModifiedBy = company);
+  wb.title || (wb.title = title);
+  const line = (row, value, font, height) => {
+    const cell = ws.getCell(row, 1);
+    cell.value = value;
+    cell.font = font;
+    cell.alignment = { vertical: "middle" };
+    ws.getRow(row).height = height;
+  };
+  const asset = kit.logos.light;
+  if (opts.logoBytes && asset) {
+    const buffer = opts.logoBytes;
+    const extension = new Uint8Array(opts.logoBytes)[0] === 255 ? "jpeg" : "png";
+    const id = wb.addImage({ buffer, extension });
+    ws.addImage(id, { tl: { col: 0.05, row: 0.1 }, ext: fitLogo(asset) });
+    ws.getRow(1).height = 36;
+  } else {
+    line(1, company, { ...theme.titleFont, size: 12 }, 20);
   }
-  if (opts.logoBytes && kit.logos.light) {
-    const asset = kit.logos.light;
-    const width = opts.logoWidthPx ?? 160;
-    const height = Math.round(width / (asset.widthPx / asset.heightPx));
-    const ext = asset.mime === "image/jpeg" ? "jpeg" : "png";
-    const id = wb.addImage({ buffer: opts.logoBytes, extension: ext });
-    ws.addImage(id, { tl: { col: span - 2, row: 0 }, ext: { width, height } });
-    const rowsNeeded = Math.ceil(height / 20) + 1;
-    next = Math.max(next, rowsNeeded + 1);
+  line(2, title, theme.titleFont, 24);
+  line(3, cleanLine(opts.detail), { ...theme.bodyFont, size: 9, color: { argb: `FF${mutedInk(kit)}` } }, 16);
+  ws.getRow(4).height = 8;
+  opts.columns.forEach((c, i) => {
+    ws.getColumn(i + 1).width = c.width;
+    ws.getCell(TABLE_HEADER_ROW, i + 1).value = cleanLine(c.header);
+  });
+  applyHeaderRow(ws.getRow(TABLE_HEADER_ROW), theme);
+  opts.rows.forEach((row, r) => {
+    row.slice(0, last).forEach((value, i) => {
+      ws.getCell(TABLE_HEADER_ROW + 1 + r, i + 1).value = typeof value === "string" ? cleanText(value) : value;
+    });
+  });
+  const end = TABLE_HEADER_ROW + opts.rows.length;
+  applyBodyRows(ws, theme, TABLE_HEADER_ROW + 1, end, last);
+  for (let r = TABLE_HEADER_ROW; r <= end; r++) {
+    opts.columns.forEach((c, i) => {
+      const cell = ws.getCell(r, i + 1);
+      const horizontal = c.align ?? "left";
+      cell.alignment = { vertical: "middle", wrapText: true, horizontal, indent: horizontal === "center" ? 0 : 1 };
+      if (c.numFmt && r > TABLE_HEADER_ROW) cell.numFmt = c.numFmt;
+    });
   }
-  return next + 1;
+  ws.autoFilter = { from: { row: TABLE_HEADER_ROW, column: 1 }, to: { row: end, column: last } };
+  return ws;
 }
 
 // src/template/fillDocx.ts
@@ -1322,6 +1363,6 @@ export {
   fillDocx_exports as template,
   toHex62 as toHex6,
   validateTenantBrandKit,
-  theme_exports as xlsx
+  xlsx_exports as xlsx
 };
 //# sourceMappingURL=documents.esm.js.map

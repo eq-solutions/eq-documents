@@ -22,7 +22,8 @@ consume this package on `main` today (see Consuming below).
 | `docx.kpiRow / toc / pageHeader` | Report layout blocks: headline stat tiles, a clickable contents list (link to `h1/h2(text, { bookmark })`), and a running page header (`createDocument({ header })`). `h1/h2` also take `{ pageBreakBefore }`. |
 | `dataTable` cell `{ text, status: 'pass' \| 'fail' \| 'warn' }` | Tinted, bold result cell. Fixed colours (`STATUS_TINT`), same exception class as `ALERT_AMBER`, allow-listed in preflight. |
 | `docx.toBlob / toBuffer / toUint8Array` | Browser and server serialisation. |
-| `xlsx.xlsxTheme / applyHeaderRow / applyBodyRows / xlsxMasthead` | exceljs styling from the kit (lifted from eq-shell's compliance register). ESM only. |
+| `xlsx.tableSheet(workbook, kit, …)` | A finished, branded table on a tab: logo, title, headings, rows, print set-up. For spreadsheets handed to someone, not ones loaded back in. ESM only. |
+| `xlsx.xlsxTheme / applyHeaderRow / applyBodyRows` | The colours and fonts on their own, for a layout `tableSheet` doesn't cover. ESM only. |
 | `template.fillDocx(bytes, bindings)` | Fill a tenant-authored letterhead `.docx` by content-control **tag** (body, headers, footers). No sentinel strings. Templates come from tenant storage, never an app repo. |
 | `preflight.preflightDocx(kit, bytes)` | The six-line brand check on the bytes actually written: `Brand check: ✓ logo ✓ ratio ✓ palette ✓ fonts ✓ flat ✓ footer`. CI runs it on golden documents. Pass `{ logoBytes }` to compare the embedded logo; without it a placed logo reads `– logo (not checked)`, and so does any picture with no label (give `imageRun` a `kind`, or an `ImageRun` an `altText` name). `palette` also fails text that is hard to read on its background. `footer` also fails a second company name or ABN; pass `{ footerCompanies }` for a customer the footer is meant to name. |
 
