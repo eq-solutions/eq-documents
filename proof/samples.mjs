@@ -98,18 +98,15 @@ async function duplicatePictureIds(bytes) {
   return zip.generateAsync({ type: 'uint8array' })
 }
 
-/** A register the way eq-shell builds one: masthead, header row, zebra rows. */
+/** The shared table sheet, with one row long enough to wrap. */
 async function register(kit) {
   const wb = new ExcelJS.Workbook()
-  const ws = wb.addWorksheet('Register', { pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0 } })
-  ws.columns = [24, 24, 18, 12, 14, 30].map((width) => ({ width }))
-  const theme = xlsx.xlsxTheme(kit)
-  const head = xlsx.xlsxMasthead(wb, ws, kit, { title: 'Licence register', subtitle: 'Sample site, level 2', logoBytes: LOGO })
-  ws.getRow(head).values = ['Name', 'Licence', 'Number', 'State', 'Expires', 'Note']
-  xlsx.applyHeaderRow(ws.getRow(head), theme)
-  const count = 12
-  for (let i = 1; i <= count; i++) ws.getRow(head + i).values = [`Person ${i}`, 'Electrical', `EC-${1000 + i}`, 'NSW', '1 July 2027', i % 4 === 0 ? 'Renewal sent' : '']
-  xlsx.applyBodyRows(ws, theme, head + 1, head + count, 6)
+  const long = 'Renewal sent, waiting on a clearer photo of the back of the card before it can be recorded'
+  xlsx.tableSheet(wb, kit, {
+    name: 'Register', title: 'Licence register', detail: 'Sample site, level 2. 12 people.', logoBytes: LOGO,
+    columns: [{ header: 'Name', width: 24 }, { header: 'Licence', width: 24 }, { header: 'Number', width: 18 }, { header: 'State', width: 12, align: 'center' }, { header: 'Fee', width: 14, numFmt: '$#,##0.00', align: 'right' }, { header: 'Note', width: 30 }],
+    rows: Array.from({ length: 12 }, (_, i) => [`Person ${i + 1}`, 'Electrical', `EC-${1001 + i}`, 'NSW', 80 + i * 1.5, i === 3 ? long : '']),
+  })
   return Buffer.from(await wb.xlsx.writeBuffer())
 }
 

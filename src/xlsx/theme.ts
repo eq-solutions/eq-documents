@@ -5,7 +5,7 @@
  * get the same look. ESM-only: not part of the IIFE build.
  */
 import type ExcelJS from 'exceljs'
-import type { LogoAsset, TenantBrandKit } from '@eq-solutions/contracts'
+import type { TenantBrandKit } from '@eq-solutions/contracts'
 import { luminance, readableText, textOn } from '../brand/contrast.js'
 import { HEADER_FILL_LUMINANCE_MAX, readableFill } from '../docx/primitives.js'
 import { brandText } from '../docx/styles.js'
@@ -62,49 +62,4 @@ export function applyBodyRows(ws: ExcelJS.Worksheet, theme: XlsxTheme, from: num
       if (zebra) cell.fill = theme.zebraFill
     }
   }
-}
-
-export interface XlsxMastheadOptions {
-  title: string
-  subtitle?: string
-  /** Bytes of kit.logos.light. Omit for no logo. */
-  logoBytes?: Buffer | ArrayBuffer
-  /** Display width in px. Default 160. Height derives from the stored aspect ratio. */
-  logoWidthPx?: number
-  /** Number of columns the title should span. Default 6. */
-  span?: number
-}
-
-/**
- * Title (+ subtitle) in rows 1–2 and the logo anchored top-right of the
- * spanned range. Returns the first free row for data. Height is derived
- * from the STORED dimensions — never re-measured.
- */
-export function xlsxMasthead(wb: ExcelJS.Workbook, ws: ExcelJS.Worksheet, kit: TenantBrandKit, opts: XlsxMastheadOptions): number {
-  const theme = xlsxTheme(kit)
-  const span = opts.span ?? 6
-  ws.mergeCells(1, 1, 1, Math.max(1, span - 2))
-  const title = ws.getCell(1, 1)
-  title.value = opts.title
-  title.font = theme.titleFont
-  ws.getRow(1).height = 30
-  let next = 2
-  if (opts.subtitle) {
-    ws.mergeCells(2, 1, 2, Math.max(1, span - 2))
-    const st = ws.getCell(2, 1)
-    st.value = opts.subtitle
-    st.font = { ...theme.bodyFont, color: { argb: argb(brandText(kit, 'deep')) } }
-    next = 3
-  }
-  if (opts.logoBytes && kit.logos.light) {
-    const asset: LogoAsset = kit.logos.light
-    const width = opts.logoWidthPx ?? 160
-    const height = Math.round(width / (asset.widthPx / asset.heightPx))
-    const ext = asset.mime === 'image/jpeg' ? 'jpeg' : 'png'
-    const id = wb.addImage({ buffer: opts.logoBytes as unknown as ExcelJS.Buffer, extension: ext })
-    ws.addImage(id, { tl: { col: span - 2, row: 0 }, ext: { width, height } })
-    const rowsNeeded = Math.ceil(height / 20) + 1
-    next = Math.max(next, rowsNeeded + 1)
-  }
-  return next + 1
 }
