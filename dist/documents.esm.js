@@ -414,7 +414,7 @@ function cleanLine(value) {
 
 // src/image.ts
 function view(bytes) {
-  return bytes instanceof Uint8Array ? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new DataView(bytes);
+  return ArrayBuffer.isView(bytes) ? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new DataView(bytes);
 }
 function imageKind(bytes) {
   const v = view(bytes);

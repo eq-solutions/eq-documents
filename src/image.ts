@@ -4,7 +4,8 @@ export type ImageBytes = Uint8Array | ArrayBuffer
 export type ImageKind = 'png' | 'jpg' | 'gif' | 'bmp'
 
 function view(bytes: ImageBytes): DataView {
-  return bytes instanceof Uint8Array ? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new DataView(bytes)
+  // Not instanceof: bytes made in another JavaScript realm (a test sandbox, a frame) fail that.
+  return ArrayBuffer.isView(bytes) ? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new DataView(bytes)
 }
 
 /** The formats Word shows from the bytes alone. Undefined for anything else, SVG and WebP included. */

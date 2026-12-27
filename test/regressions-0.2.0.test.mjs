@@ -1,6 +1,7 @@
 // One test per fault fixed in v0.2.0. Each fails against v0.1.20.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { runInNewContext } from 'node:vm'
 import JSZip from 'jszip'
 import ExcelJS from 'exceljs'
 import { brand, docx, preflight, xlsx } from '../dist/documents.esm.js'
@@ -87,4 +88,10 @@ test('tableSheet: a logo Excel cannot show is replaced by the company name', () 
 test('spreadsheet stripes are lightened like Word when ice is too dark', () => {
   const kit = { ...acmeKit, palette: { ...acmeKit.palette, ice: '404040' } }
   assert.equal(xlsx.xlsxTheme(kit).zebraFill.fgColor.argb, `FF${docx.softFill(kit)}`)
+})
+
+test('photoGrid: bytes from another JavaScript realm are read, not thrown on', async () => {
+  const bytes = runInNewContext('new Uint8Array(source)', { source: [...png(900, 1200)] })
+  assert.equal(bytes instanceof Uint8Array, false)
+  assert.doesNotThrow(() => docx.photoGrid(acmeKit, { photos: [{ bytes, mime: 'image/png' }] }))
 })
