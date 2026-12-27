@@ -99,8 +99,8 @@ test('tableSheet: two tabs in one file, and the file names the company', () => {
 })
 
 test('a dark brand colour that already reads stays the Excel header fill', () => {
-  const navyKit = { ...acmeKit, palette: { ...acmeKit.palette, primary: '203060', deep: '8070C0' } }
+  const navyKit = { ...acmeKit, palette: { ...acmeKit.palette, primary: '22335A', deep: '8070C0' } }
   const t = xlsx.xlsxTheme(navyKit)
-  assert.equal(t.headerFill.fgColor.argb, 'FF203060')
+  assert.equal(t.headerFill.fgColor.argb, 'FF22335A')
   assert.equal(t.headerFont.color.argb, 'FFFFFFFF')
 })

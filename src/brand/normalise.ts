@@ -86,6 +86,8 @@ export function mimeFromUrl(url: string): LogoAsset['mime'] | undefined {
   if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'image/jpeg'
   if (clean.startsWith('data:image/png')) return 'image/png'
   if (clean.startsWith('data:image/svg+xml')) return 'image/svg+xml'
+  if (clean.startsWith('data:image/jpeg') || clean.startsWith('data:image/jpg')) return 'image/jpeg'
+  if (clean.startsWith('data:image/webp')) return 'image/webp'
   return undefined
 }
 
@@ -94,7 +96,7 @@ function toLogoAsset(v: unknown): LogoAsset | undefined {
   const url = asString(o.url)
   const widthPx = typeof o.widthPx === 'number' ? o.widthPx : Number(o.widthPx)
   const heightPx = typeof o.heightPx === 'number' ? o.heightPx : Number(o.heightPx)
-  const mime = (asString(o.mime) as LogoAsset['mime'] | undefined) ?? (url ? mimeFromUrl(url) : undefined)
+  const mime = (asString(o.mime) as LogoAsset['mime'] | undefined) ?? (url ? (mimeFromUrl(url) ?? 'image/png') : undefined)
   if (!url || !(widthPx > 0) || !(heightPx > 0) || !mime || !LOGO_MIMES.includes(mime)) return undefined
   return { url, widthPx, heightPx, mime }
 }
@@ -205,8 +207,8 @@ export async function withMeasuredLogos(result: NormaliseResult, measure: Measur
   for (const role of ['light', 'dark'] as const) {
     const url = result.legacyLogos[role]
     if (!url || logos[role]) continue
-    const mime = mimeFromUrl(url)
-    if (!mime) continue
+    // An address need not say what it is. Embedding reads the type from the bytes, so measuring is the test.
+    const mime = mimeFromUrl(url) ?? 'image/png'
     const dims = await measure(url).catch(() => null)
     if (dims && dims.widthPx > 0 && dims.heightPx > 0) logos[role] = { url, widthPx: dims.widthPx, heightPx: dims.heightPx, mime }
   }

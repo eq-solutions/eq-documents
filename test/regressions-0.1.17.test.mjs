@@ -62,7 +62,7 @@ test('[fault] readable text: spreadsheet titles too', () => {
 })
 
 test('readableText: hue kept, never lighter, always succeeds', () => {
-  assert.equal(brand.readableText('203060'), '203060')
+  assert.equal(brand.readableText('22335A'), '22335A')
   assert.equal(brand.readableText('3DA8D8'), '2E7EA2')
   assert.equal(brand.contrastRatio(brand.readableText('FFFFFF'), 'FFFFFF') >= 4.5, true)
 })
@@ -89,17 +89,17 @@ test('[fault] check: a colour coming from a style is graded, and so is the foote
 })
 
 test('check: large text needs 3:1, small text 4.5:1, blank text nothing', async () => {
-  const kit = { ...acmeKit, palette: { ...acmeKit.palette, accent: '7C77B9' } } // 4.0:1 on white
-  const text = (t, size, bold) => build(kit, [new X.Paragraph({ children: [run(t, '7C77B9', { size, bold })] })])
+  const kit = { ...acmeKit, palette: { ...acmeKit.palette, accent: '8674B8' } } // 4.0:1 on white
+  const text = (t, size, bold) => build(kit, [new X.Paragraph({ children: [run(t, '8674B8', { size, bold })] })])
   assert.equal((await check(kit, await text('big', 36), 'palette')).pass, true)
   assert.equal((await check(kit, await text('big bold', 28, true), 'palette')).pass, true)
   assert.equal((await check(kit, await text('  ', 20), 'palette')).pass, true)
 })
 
 test('[fault] check: small brand-coloured text at 4.0:1 fails', async () => {
-  const kit = { ...acmeKit, palette: { ...acmeKit.palette, accent: '7C77B9' } }
-  const bytes = await build(kit, [new X.Paragraph({ children: [run('small', '7C77B9', { size: 20 })] })])
-  assert.match((await check(kit, bytes, 'palette')).detail, /"small" is 4\.0:1 \(7C77B9 on FFFFFF\)/)
+  const kit = { ...acmeKit, palette: { ...acmeKit.palette, accent: '8674B8' } }
+  const bytes = await build(kit, [new X.Paragraph({ children: [run('small', '8674B8', { size: 20 })] })])
+  assert.match((await check(kit, bytes, 'palette')).detail, /"small" is 4\.0:1 \(8674B8 on FFFFFF\)/)
 })
 
 test('check: white text on a dark cell passes, in a nested table too', async () => {

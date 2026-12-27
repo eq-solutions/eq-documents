@@ -50,6 +50,8 @@ function mimeFromUrl(url) {
   if (clean.endsWith(".jpg") || clean.endsWith(".jpeg")) return "image/jpeg";
   if (clean.startsWith("data:image/png")) return "image/png";
   if (clean.startsWith("data:image/svg+xml")) return "image/svg+xml";
+  if (clean.startsWith("data:image/jpeg") || clean.startsWith("data:image/jpg")) return "image/jpeg";
+  if (clean.startsWith("data:image/webp")) return "image/webp";
   return void 0;
 }
 function toLogoAsset(v) {
@@ -57,7 +59,7 @@ function toLogoAsset(v) {
   const url = asString(o.url);
   const widthPx = typeof o.widthPx === "number" ? o.widthPx : Number(o.widthPx);
   const heightPx = typeof o.heightPx === "number" ? o.heightPx : Number(o.heightPx);
-  const mime = asString(o.mime) ?? (url ? mimeFromUrl(url) : void 0);
+  const mime = asString(o.mime) ?? (url ? mimeFromUrl(url) ?? "image/png" : void 0);
   if (!url || !(widthPx > 0) || !(heightPx > 0) || !mime || !LOGO_MIMES.includes(mime)) return void 0;
   return { url, widthPx, heightPx, mime };
 }
@@ -141,8 +143,7 @@ async function withMeasuredLogos(result, measure) {
   for (const role of ["light", "dark"]) {
     const url = result.legacyLogos[role];
     if (!url || logos[role]) continue;
-    const mime = mimeFromUrl(url);
-    if (!mime) continue;
+    const mime = mimeFromUrl(url) ?? "image/png";
     const dims = await measure(url).catch(() => null);
     if (dims && dims.widthPx > 0 && dims.heightPx > 0) logos[role] = { url, widthPx: dims.widthPx, heightPx: dims.heightPx, mime };
   }
@@ -411,6 +412,42 @@ function cleanLine(value) {
   return cleanText(value).replace(/\s*\n\s*/g, " ").trim();
 }
 
+// src/image.ts
+function view(bytes) {
+  return bytes instanceof Uint8Array ? new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new DataView(bytes);
+}
+function imageKind(bytes) {
+  const v = view(bytes);
+  if (v.byteLength < 4) return void 0;
+  if (v.getUint32(0) === 2303741511) return "png";
+  if (v.getUint16(0) === 65496) return "jpg";
+  if (v.getUint32(0) === 1195984440) return "gif";
+  if (v.getUint16(0) === 16973) return "bmp";
+  return void 0;
+}
+function jpegSize(v) {
+  let i = 2;
+  while (i + 9 <= v.byteLength) {
+    if (v.getUint8(i) !== 255) return void 0;
+    const marker = v.getUint8(i + 1);
+    if (marker === 255) i += 1;
+    else if (marker >= 192 && marker <= 207 && marker !== 196 && marker !== 200 && marker !== 204) return { width: v.getUint16(i + 7), height: v.getUint16(i + 5) };
+    else if (marker === 1 || marker >= 208 && marker <= 216) i += 2;
+    else i += 2 + v.getUint16(i + 2);
+  }
+  return void 0;
+}
+function imageSize(bytes) {
+  const v = view(bytes);
+  const kind = imageKind(bytes);
+  let size;
+  if (kind === "png" && v.byteLength >= 24) size = { width: v.getUint32(16), height: v.getUint32(20) };
+  else if (kind === "gif" && v.byteLength >= 10) size = { width: v.getUint16(6, true), height: v.getUint16(8, true) };
+  else if (kind === "bmp" && v.byteLength >= 26) size = { width: v.getInt32(18, true), height: Math.abs(v.getInt32(22, true)) };
+  else if (kind === "jpg") size = jpegSize(v);
+  return size && size.width > 0 && size.height > 0 ? size : void 0;
+}
+
 // src/docx/primitives.ts
 var HAIRLINE = "CCCCCC";
 var ALERT_AMBER = "F59E0B";
@@ -434,11 +471,12 @@ function pageA4() {
 }
 var KIT_LOGO_ALT_TEXT = { title: "kit-logo", description: "kit-logo", name: "kit-logo" };
 function logoRun(asset, bytes, widthPx) {
-  const heightPx = Math.round(widthPx / (asset.widthPx / asset.heightPx));
-  const type = asset.mime === "image/svg+xml" ? "svg" : asset.mime === "image/jpeg" ? "jpg" : "png";
-  if (type === "svg") {
-    return new ImageRun({ type: "png", data: bytes, transformation: { width: widthPx, height: heightPx }, altText: KIT_LOGO_ALT_TEXT });
+  const type = imageKind(bytes);
+  if (!type) {
+    console.warn(`@eq-solutions/documents: logo left out. It is not a PNG, JPEG, GIF or BMP file: ${asset.url.slice(0, 120)}`);
+    return new TextRun("");
   }
+  const heightPx = Math.round(widthPx / (asset.widthPx / asset.heightPx));
   return new ImageRun({ type, data: bytes, transformation: { width: widthPx, height: heightPx }, altText: KIT_LOGO_ALT_TEXT });
 }
 function imageType(mime) {
@@ -701,8 +739,11 @@ function photoCell(photo, widthPx, heightPx, widthPct) {
   if (!photo) {
     return new TableCell({ width: { size: widthPct, type: WidthType.PERCENTAGE }, borders: noBorders, children: [new Paragraph("")] });
   }
+  const own = imageSize(photo.bytes);
+  const scale = own ? Math.min(widthPx / own.width, heightPx / own.height) : 0;
+  const size = own ? { widthPx: Math.round(own.width * scale), heightPx: Math.round(own.height * scale) } : { widthPx, heightPx };
   const children = [
-    new Paragraph({ alignment: AlignmentType2.CENTER, children: [imageRun({ bytes: photo.bytes, mime: photo.mime, widthPx, heightPx, kind: "photo", alt: photo.caption })] })
+    new Paragraph({ alignment: AlignmentType2.CENTER, children: [imageRun({ bytes: photo.bytes, mime: photo.mime, ...size, kind: "photo", alt: photo.caption })] })
   ];
   if (photo.caption) children.push(new Paragraph({ style: "DocSmall", alignment: AlignmentType2.CENTER, children: textRuns(photo.caption) }));
   return new TableCell({ width: { size: widthPct, type: WidthType.PERCENTAGE }, borders: noBorders, children });
@@ -879,14 +920,15 @@ __export(xlsx_exports, {
 // src/xlsx/theme.ts
 var argb = (hex2) => `FF${hex2}`;
 function xlsxTheme(kit) {
-  const { primary, deep, ice, ink } = kit.palette;
+  const { primary, deep, ink } = kit.palette;
+  const stripe = softFill(kit);
   const headFill = readableFill(luminance(primary) > HEADER_FILL_LUMINANCE_MAX ? deep : primary, ink);
   const thin = { style: "thin", color: { argb: argb("CCCCCC") } };
   return {
     headerFill: { type: "pattern", pattern: "solid", fgColor: { argb: argb(headFill) } },
     headerFont: { name: kit.fonts.docBody, bold: true, color: { argb: argb(textOn(headFill, ink)) }, size: 10 },
-    zebraFill: { type: "pattern", pattern: "solid", fgColor: { argb: argb(ice) } },
-    bodyFont: { name: kit.fonts.docBody, color: { argb: argb(readableText(ink, ice)) }, size: 10 },
+    zebraFill: { type: "pattern", pattern: "solid", fgColor: { argb: argb(stripe) } },
+    bodyFont: { name: kit.fonts.docBody, color: { argb: argb(readableText(ink, stripe)) }, size: 10 },
     titleFont: { name: kit.fonts.heading, bold: true, color: { argb: argb(brandText(kit, "primary")) }, size: 16 },
     border: { top: thin, bottom: thin, left: thin, right: thin }
   };
@@ -919,13 +961,21 @@ function fitLogo(asset) {
   const scale = Math.min(LOGO_BOX.width / asset.widthPx, LOGO_BOX.height / asset.heightPx, 1);
   return { width: Math.round(asset.widthPx * scale), height: Math.round(asset.heightPx * scale) };
 }
+function tabName(wb, asked) {
+  const clip = (s, n) => s.slice(0, n).replace(/^'+|'+$/g, "").trim();
+  const clean = cleanLine(asked).replace(/[\\/?*[\]:]/g, " ");
+  const base = clip(clean, 31) || "Sheet";
+  const taken = /* @__PURE__ */ new Set(["history", ...wb.worksheets.map((w) => w.name.toLowerCase())]);
+  let name = base;
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${clip(base, 31 - ` (${n})`.length)} (${n})`;
+  return name;
+}
 function tableSheet(wb, kit, opts) {
   const theme = xlsxTheme(kit);
   const company = cleanLine(kit.tenant.displayName);
   const title = cleanLine(opts.title);
   const last = opts.columns.length;
-  const name = cleanLine(opts.name).replace(/[\\/?*[\]:]/g, " ").slice(0, 31).replace(/^'+|'+$/g, "").trim();
-  const ws = wb.addWorksheet(name || "Sheet", {
+  const ws = wb.addWorksheet(tabName(wb, opts.name), {
     views: [{ state: "frozen", ySplit: TABLE_HEADER_ROW }],
     pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${TABLE_HEADER_ROW}:${TABLE_HEADER_ROW}` },
     // In a footer & starts a code, so a real one is written twice.
@@ -942,9 +992,10 @@ function tableSheet(wb, kit, opts) {
     ws.getRow(row).height = height;
   };
   const asset = kit.logos.light;
-  if (opts.logoBytes && asset) {
+  const kind = opts.logoBytes ? imageKind(opts.logoBytes) : void 0;
+  const extension = kind === "jpg" ? "jpeg" : kind === "bmp" ? void 0 : kind;
+  if (opts.logoBytes && asset && extension) {
     const buffer = opts.logoBytes;
-    const extension = new Uint8Array(opts.logoBytes)[0] === 255 ? "jpeg" : "png";
     const id = wb.addImage({ buffer, extension });
     ws.addImage(id, { tl: { col: 0.05, row: 0.1 }, ext: fitLogo(asset) });
     ws.getRow(1).height = 36;
@@ -978,137 +1029,6 @@ function tableSheet(wb, kit, opts) {
   return ws;
 }
 
-// src/template/fillDocx.ts
-var fillDocx_exports = {};
-__export(fillDocx_exports, {
-  escapeXml: () => escapeXml,
-  fillDocx: () => fillDocx,
-  fillDocxWithLoops: () => fillDocxWithLoops,
-  listSdtTags: () => listSdtTags,
-  replaceLoopByTag: () => replaceLoopByTag,
-  replaceSdtByTag: () => replaceSdtByTag
-});
-import JSZip2 from "jszip";
-function escapeXml(s) {
-  return cleanText(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
-}
-function runXml(text, rPr) {
-  const lines = cleanText(text).split("\n");
-  const inner = lines.map((l) => `<w:t xml:space="preserve">${escapeXml(l)}</w:t>`).join("<w:br/>");
-  return `<w:r>${rPr}${inner}</w:r>`;
-}
-function replaceSdtByTag(xml, tag, text) {
-  let count = 0;
-  const re = /<w:sdt>([\s\S]*?)<\/w:sdt>/g;
-  const out = xml.replace(re, (whole, inner) => {
-    const tagMatch = inner.match(/<w:tag\s+w:val="([^"]*)"/);
-    if (!tagMatch || tagMatch[1] !== tag) return whole;
-    const contentMatch = inner.match(/<w:sdtContent>([\s\S]*?)<\/w:sdtContent>/);
-    if (!contentMatch) return whole;
-    const content = contentMatch[1];
-    const rPr = (content.match(/<w:rPr>[\s\S]*?<\/w:rPr>/) ?? [""])[0];
-    const pPr = (content.match(/<w:pPr>[\s\S]*?<\/w:pPr>/) ?? [""])[0];
-    const isBlock = /<w:p[\s>]/.test(content);
-    const replacement = isBlock ? `<w:p>${pPr}${runXml(text, rPr)}</w:p>` : runXml(text, rPr);
-    count++;
-    return whole.replace(contentMatch[0], () => `<w:sdtContent>${replacement}</w:sdtContent>`);
-  });
-  return { xml: out, count };
-}
-function listSdtTags(xml) {
-  const tags = [];
-  const re = /<w:tag\s+w:val="([^"]*)"/g;
-  let m;
-  while (m = re.exec(xml)) tags.push(m[1]);
-  return tags;
-}
-async function fillDocx(template, bindings) {
-  const zip = await JSZip2.loadAsync(template);
-  const parts = Object.keys(zip.files).filter((p) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(p));
-  const filled = /* @__PURE__ */ new Set();
-  for (const part of parts) {
-    let xml = await zip.file(part).async("string");
-    for (const [tag, value] of Object.entries(bindings)) {
-      const r = replaceSdtByTag(xml, tag, value ?? "");
-      if (r.count > 0) filled.add(tag);
-      xml = r.xml;
-    }
-    zip.file(part, xml);
-  }
-  const bytes = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
-  const unmatched = Object.keys(bindings).filter((t) => !filled.has(t));
-  return { bytes, filled: [...filled], unmatched };
-}
-function findNamedSdtSpan(xml, tag) {
-  const tagNeedle = `<w:tag w:val="${tag}"`;
-  let searchFrom = 0;
-  while (true) {
-    const tagIdx = xml.indexOf(tagNeedle, searchFrom);
-    if (tagIdx === -1) return null;
-    const start = xml.lastIndexOf("<w:sdt>", tagIdx);
-    if (start === -1) {
-      searchFrom = tagIdx + tagNeedle.length;
-      continue;
-    }
-    const boundaryRe = /<w:sdt>|<\/w:sdt>/g;
-    boundaryRe.lastIndex = start;
-    let depth = 0;
-    let end = -1;
-    let m;
-    while (m = boundaryRe.exec(xml)) {
-      if (m[0] === "<w:sdt>") depth++;
-      else {
-        depth--;
-        if (depth === 0) {
-          end = m.index + m[0].length;
-          break;
-        }
-      }
-    }
-    if (end === -1) return null;
-    const contentOpen = xml.indexOf("<w:sdtContent>", start);
-    const contentCloseTag = "</w:sdtContent>";
-    const sdtCloseStart = end - "</w:sdt>".length;
-    const contentClose = xml.lastIndexOf(contentCloseTag, sdtCloseStart);
-    if (contentOpen === -1 || contentClose === -1 || contentOpen >= contentClose) return null;
-    return { start, end, contentStart: contentOpen + "<w:sdtContent>".length, contentEnd: contentClose };
-  }
-}
-function replaceLoopByTag(xml, tag, items) {
-  const span = findNamedSdtSpan(xml, tag);
-  if (!span) return { xml, count: 0 };
-  const content = xml.slice(span.contentStart, span.contentEnd);
-  const rowMatch = content.match(/<w:tr[\s>][\s\S]*<\/w:tr>/);
-  const templateBlock = rowMatch ? rowMatch[0] : content;
-  const rows = items.map((item) => {
-    let rowXml = templateBlock;
-    for (const [itemTag, value] of Object.entries(item)) {
-      rowXml = replaceSdtByTag(rowXml, itemTag, value ?? "").xml;
-    }
-    return rowXml;
-  }).join("");
-  const out = xml.slice(0, span.start) + rows + xml.slice(span.end);
-  return { xml: out, count: 1 };
-}
-async function fillDocxWithLoops(template, bindings, loops) {
-  const zip = await JSZip2.loadAsync(template);
-  const parts = Object.keys(zip.files).filter((p) => /^word\/(document|header\d*|footer\d*)\.xml$/.test(p));
-  const loopsFilled = /* @__PURE__ */ new Set();
-  for (const part of parts) {
-    let xml = await zip.file(part).async("string");
-    for (const [loopTag, items] of Object.entries(loops)) {
-      const r = replaceLoopByTag(xml, loopTag, items);
-      if (r.count > 0) loopsFilled.add(loopTag);
-      xml = r.xml;
-    }
-    zip.file(part, xml);
-  }
-  const rebuilt = await zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
-  const base = await fillDocx(rebuilt, bindings);
-  const loopsUnmatched = Object.keys(loops).filter((t) => !loopsFilled.has(t));
-  return { ...base, loopsFilled: [...loopsFilled], loopsUnmatched };
-}
-
 // src/preflight/check.ts
 var check_exports = {};
 __export(check_exports, {
@@ -1117,7 +1037,7 @@ __export(check_exports, {
   preflight: () => preflight,
   preflightDocx: () => preflightDocx
 });
-import JSZip3 from "jszip";
+import JSZip2 from "jszip";
 
 // src/preflight/contrast.ts
 var attr = (tag, name) => new RegExp(`\\bw:${name}="([^"]*)"`).exec(tag)?.[1];
@@ -1254,11 +1174,12 @@ function preflight(kit, facts, opts = {}) {
   const logosCompared = placed === 0 || facts.logoSources !== void 0 || expectedLogos !== void 0 && facts.logoImages?.length === placed;
   const logoChecked = logosCompared && unlabelled === 0;
   const notChecked = unlabelled > 0 ? `not checked: ${unlabelled} unlabelled picture${unlabelled === 1 ? "" : "s"}` : "not checked";
+  const missing = kitLogoUrls.length > 0 && Boolean(expectedLogos?.some((e) => e.length > 0)) && facts.logoImages !== void 0 && placed === 0 && unlabelled === 0;
   checks.push({
     id: "logo",
-    pass: badLogos.length === 0 && wrongImages.length === 0,
+    pass: !missing && badLogos.length === 0 && wrongImages.length === 0,
     checked: logoChecked,
-    detail: badLogos.length ? `logo not from kit: ${badLogos.join(", ")}` : wrongImages.length ? "embedded logo is not the expected image" : logoChecked ? void 0 : notChecked
+    detail: missing ? "logo is missing from the document" : badLogos.length ? `logo not from kit: ${badLogos.join(", ")}` : wrongImages.length ? "embedded logo is not the expected image" : logoChecked ? void 0 : notChecked
   });
   const ratios = [kit.logos.light, kit.logos.dark, kit.logos.mark].flatMap((l) => l ? [l.widthPx / l.heightPx] : []);
   const badRatio = (facts.logoPlacements ?? []).filter((p) => ratios.length > 0 && !ratios.some((r) => Math.abs(p.width / p.height - r) / r <= 0.02));
@@ -1309,7 +1230,7 @@ async function embeddedImage(zip, part, relId) {
   return target ? zip.file(target.startsWith("/") ? target.slice(1) : `word/${target}`)?.async("uint8array") : void 0;
 }
 async function extractFacts(docx) {
-  const zip = await JSZip3.loadAsync(docx);
+  const zip = await JSZip2.loadAsync(docx);
   const parts = Object.keys(zip.files).filter((p) => /^word\/(document|styles|header\d*|footer\d*|numbering)\.xml$/.test(p));
   const usedHex = /* @__PURE__ */ new Set();
   const usedFonts = /* @__PURE__ */ new Set();
@@ -1360,7 +1281,6 @@ export {
   docx_exports as docx,
   isHex6,
   check_exports as preflight,
-  fillDocx_exports as template,
   toHex62 as toHex6,
   validateTenantBrandKit,
   xlsx_exports as xlsx

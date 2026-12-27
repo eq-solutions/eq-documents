@@ -50,8 +50,12 @@ export type StatusKind = keyof typeof STATUS_TINT;
 export declare function textRuns(text: unknown, opts?: Omit<IRunOptions, 'text' | 'children' | 'break'>): TextRun[];
 /** A4 portrait with 2 cm margins. Pass as `properties` on a section. */
 export declare function pageA4(): NonNullable<ISectionOptions['properties']>;
-/** Emit a logo run at a given display width, deriving height from the STORED aspect ratio. Never re-measures. */
-export declare function logoRun(asset: LogoAsset, bytes: Uint8Array | ArrayBuffer | Buffer, widthPx: number): ImageRun;
+/**
+ * Emit a logo run at a given display width, deriving height from the STORED aspect ratio. Never re-measures.
+ * The file type comes from the bytes. A logo Word can't show (SVG, WebP, not an image) is left out with a
+ * warning, never written under the wrong type; preflight then reports the logo as missing.
+ */
+export declare function logoRun(asset: LogoAsset, bytes: Uint8Array | ArrayBuffer | Buffer, widthPx: number): ImageRun | TextRun;
 export type ImageMime = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/bmp';
 export interface ImageRunOptions {
     bytes: Uint8Array | ArrayBuffer | Buffer;
@@ -218,7 +222,7 @@ export interface PhotoGridOptions {
     photos: PhotoGridPhoto[];
     /** Columns per row. Default 2 (the "2-up" grid both current generators use). */
     columns?: number;
-    /** Display box per photo. Defaults match docx-builder.js's imgRun default for photos (3"×2.25" @96dpi). */
+    /** Box each photo is fitted inside, keeping its own shape. Defaults match docx-builder.js's imgRun default for photos (3"×2.25" @96dpi). */
     photoWidthPx?: number;
     photoHeightPx?: number;
 }

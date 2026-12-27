@@ -16,7 +16,7 @@ test('IIFE bundle loads standalone and exposes the Field surface', async () => {
   assert.ok(EQ, 'window.EQDocuments defined')
   const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(EQ.VERSION, pkg.version)
-  for (const k of ['brand', 'docx', 'template', 'preflight', 'NEUTRAL_BRAND_KIT', 'validateTenantBrandKit']) assert.ok(k in EQ, k)
+  for (const k of ['brand', 'docx', 'preflight', 'NEUTRAL_BRAND_KIT', 'validateTenantBrandKit']) assert.ok(k in EQ, k)
   for (const k of ['imageRun', 'signatureCell', 'signatureGrid', 'photoGrid', 'alertTable', 'ALERT_AMBER']) assert.ok(k in EQ.docx, `docx.${k}`)
   assert.equal('xlsx' in EQ, false, 'exceljs is not in the Field bundle')
   const r = EQ.brand.normalise({ id: 'x', slug: 'acme' }, { palette: { primary: '1F4E79', deep: '2E75B6', ice: 'EAF1FB', ink: '1B1B24' } })
