@@ -41,7 +41,11 @@ test('last modified by names the creator, not "Un-named"', async () => {
 })
 
 const PNG_1PX = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
-const photos = Array(3).fill({ bytes: PNG_1PX, mime: 'image/png' })
+// The same pixel declared 4:3, the shape of the default box: the size is read from the header.
+const PNG_4x3 = Buffer.from(PNG_1PX)
+PNG_4x3.writeUInt32BE(4, 16)
+PNG_4x3.writeUInt32BE(3, 20)
+const photos = Array(3).fill({ bytes: PNG_4x3, mime: 'image/png' })
 const shares = (xml) => {
   const g = grid(xml)
   const total = g.reduce((a, b) => a + b, 0)

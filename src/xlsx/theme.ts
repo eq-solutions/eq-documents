@@ -8,7 +8,7 @@ import type ExcelJS from 'exceljs'
 import type { TenantBrandKit } from '@eq-solutions/contracts'
 import { luminance, readableText, textOn } from '../brand/contrast.js'
 import { HEADER_FILL_LUMINANCE_MAX, readableFill } from '../docx/primitives.js'
-import { brandText } from '../docx/styles.js'
+import { brandText, softFill } from '../docx/styles.js'
 
 type Fill = ExcelJS.Fill
 type Font = Partial<ExcelJS.Font>
@@ -26,15 +26,17 @@ export interface XlsxTheme {
 const argb = (hex: string) => `FF${hex}`
 
 export function xlsxTheme(kit: TenantBrandKit): XlsxTheme {
-  const { primary, deep, ice, ink } = kit.palette
+  const { primary, deep, ink } = kit.palette
+  // The same stripe Word uses: ice, lightened when it is too dark to sit behind text.
+  const stripe = softFill(kit)
   // Too pale to look like a header: use deep, as Word does. A dark primary stays: white text reads on it.
   const headFill = readableFill(luminance(primary) > HEADER_FILL_LUMINANCE_MAX ? deep : primary, ink)
   const thin: Partial<ExcelJS.Border> = { style: 'thin', color: { argb: argb('CCCCCC') } }
   return {
     headerFill: { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(headFill) } },
     headerFont: { name: kit.fonts.docBody, bold: true, color: { argb: argb(textOn(headFill, ink)) }, size: 10 },
-    zebraFill: { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(ice) } },
-    bodyFont: { name: kit.fonts.docBody, color: { argb: argb(readableText(ink, ice)) }, size: 10 },
+    zebraFill: { type: 'pattern', pattern: 'solid', fgColor: { argb: argb(stripe) } },
+    bodyFont: { name: kit.fonts.docBody, color: { argb: argb(readableText(ink, stripe)) }, size: 10 },
     titleFont: { name: kit.fonts.heading, bold: true, color: { argb: argb(brandText(kit, 'primary')) }, size: 16 },
     border: { top: thin, bottom: thin, left: thin, right: thin },
   }

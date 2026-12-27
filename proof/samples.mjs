@@ -8,7 +8,7 @@ import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 import { PNG } from 'pngjs'
 import { Footer, Header, ImageRun, Paragraph } from 'docx'
-import { docx, preflight, template, xlsx } from '../dist/documents.esm.js'
+import { docx, preflight, xlsx } from '../dist/documents.esm.js'
 import { acmeKit, neutralKit, paleTextKit, skyKit } from '../test/fixtures.mjs'
 
 const OUT = new URL('./out/', import.meta.url)
@@ -80,16 +80,6 @@ function mixedPictures() {
   })
 }
 
-/** A kit document whose first body paragraph becomes a content control, filled the way a letterhead is. */
-async function filledTemplate() {
-  const zip = await JSZip.loadAsync(await docx.toUint8Array(docx.createDocument(acmeKit, { sections: [{ children: [docx.body('Client name'), docx.body('Letter text')] }] })))
-  const xml = await zip.file('word/document.xml').async('string')
-  zip.file('word/document.xml', xml.replace(/<w:p>.*?<\/w:p>/, (p) => `<w:sdt><w:sdtPr><w:tag w:val="ClientName"/></w:sdtPr><w:sdtContent>${p}</w:sdtContent></w:sdt>`))
-  const { bytes, filled } = await template.fillDocx(await zip.generateAsync({ type: 'uint8array' }), { ClientName: 'Customer One & Sons\nLevel 2' })
-  if (filled.length !== 1) throw new Error('the template sample was not filled')
-  return bytes
-}
-
 /** Two pictures sharing one id: the fault fixed in v0.1.17. */
 async function duplicatePictureIds(bytes) {
   const zip = await JSZip.loadAsync(bytes)
@@ -136,4 +126,3 @@ for (const [name, kit] of Object.entries({ dark: acmeKit, pale: paleTextKit })) 
   if (name === 'dark') await save('broken/bad-fill.xlsx', await badFill(bytes))
 }
 await save('files/mixed-pictures.docx', await docx.toUint8Array(mixedPictures()))
-await save('files/filled-template.docx', await filledTemplate())

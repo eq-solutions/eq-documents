@@ -137,11 +137,13 @@ export function preflight(kit: TenantBrandKit, facts: DocumentFacts, opts: Prefl
   // An unlabelled picture could be anyone's logo. Say so instead of ticking.
   const logoChecked = logosCompared && unlabelled === 0
   const notChecked = unlabelled > 0 ? `not checked: ${unlabelled} unlabelled picture${unlabelled === 1 ? '' : 's'}` : 'not checked'
+  // A logo was expected and the file holds none: that is a fault, not a tick.
+  const missing = kitLogoUrls.length > 0 && Boolean(expectedLogos?.some((e) => e.length > 0)) && facts.logoImages !== undefined && placed === 0 && unlabelled === 0
   checks.push({
     id: 'logo',
-    pass: badLogos.length === 0 && wrongImages.length === 0,
+    pass: !missing && badLogos.length === 0 && wrongImages.length === 0,
     checked: logoChecked,
-    detail: badLogos.length ? `logo not from kit: ${badLogos.join(', ')}` : wrongImages.length ? 'embedded logo is not the expected image' : logoChecked ? undefined : notChecked,
+    detail: missing ? 'logo is missing from the document' : badLogos.length ? `logo not from kit: ${badLogos.join(', ')}` : wrongImages.length ? 'embedded logo is not the expected image' : logoChecked ? undefined : notChecked,
   })
 
   // 2 ratio — placed logos keep the stored aspect ratio of one of the kit's logos within 2 %.

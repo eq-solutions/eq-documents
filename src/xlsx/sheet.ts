@@ -8,6 +8,7 @@ import type ExcelJS from 'exceljs'
 import type { LogoAsset, TenantBrandKit } from '@eq-solutions/contracts'
 import { mutedInk } from '../docx/styles.js'
 import { cleanLine, cleanText } from '../text.js'
+import { imageKind } from '../image.js'
 import { applyBodyRows, applyHeaderRow, xlsxTheme } from './theme.js'
 
 export interface SheetColumn {
@@ -43,14 +44,24 @@ function fitLogo(asset: LogoAsset): { width: number; height: number } {
   return { width: Math.round(asset.widthPx * scale), height: Math.round(asset.heightPx * scale) }
 }
 
+/** A tab name Excel will take: at most 31 characters, not "History", not already in the workbook. */
+function tabName(wb: ExcelJS.Workbook, asked: string): string {
+  const clip = (s: string, n: number) => s.slice(0, n).replace(/^'+|'+$/g, '').trim()
+  const clean = cleanLine(asked).replace(/[\\/?*[\]:]/g, ' ')
+  const base = clip(clean, 31) || 'Sheet'
+  const taken = new Set(['history', ...wb.worksheets.map((w) => w.name.toLowerCase())])
+  let name = base
+  for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${clip(base, 31 - ` (${n})`.length)} (${n})`
+  return name
+}
+
 /** Adds the sheet to `wb` and returns it. Call once per tab. */
 export function tableSheet(wb: ExcelJS.Workbook, kit: TenantBrandKit, opts: TableSheetOptions): ExcelJS.Worksheet {
   const theme = xlsxTheme(kit)
   const company = cleanLine(kit.tenant.displayName)
   const title = cleanLine(opts.title)
   const last = opts.columns.length
-  const name = cleanLine(opts.name).replace(/[\\/?*[\]:]/g, ' ').slice(0, 31).replace(/^'+|'+$/g, '').trim()
-  const ws = wb.addWorksheet(name || 'Sheet', {
+  const ws = wb.addWorksheet(tabName(wb, opts.name), {
     views: [{ state: 'frozen', ySplit: TABLE_HEADER_ROW }],
     pageSetup: { paperSize: 9, orientation: 'landscape', fitToPage: true, fitToWidth: 1, fitToHeight: 0, printTitlesRow: `${TABLE_HEADER_ROW}:${TABLE_HEADER_ROW}` },
     // In a footer & starts a code, so a real one is written twice.
@@ -69,10 +80,11 @@ export function tableSheet(wb: ExcelJS.Workbook, kit: TenantBrandKit, opts: Tabl
     ws.getRow(row).height = height
   }
   const asset = kit.logos.light
-  if (opts.logoBytes && asset) {
+  // Read from the bytes: a logo address does not always end in its real type.
+  const kind = opts.logoBytes ? imageKind(opts.logoBytes) : undefined
+  const extension = kind === 'jpg' ? 'jpeg' : kind === 'bmp' ? undefined : kind
+  if (opts.logoBytes && asset && extension) {
     const buffer = opts.logoBytes as unknown as ExcelJS.Buffer
-    // Read from the bytes: a logo address does not always end in its real type.
-    const extension = new Uint8Array(opts.logoBytes)[0] === 0xff ? 'jpeg' : 'png'
     const id = wb.addImage({ buffer, extension })
     ws.addImage(id, { tl: { col: 0.05, row: 0.1 }, ext: fitLogo(asset) })
     ws.getRow(1).height = 36

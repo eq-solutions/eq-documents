@@ -24,7 +24,6 @@ consume this package on `main` today (see Consuming below).
 | `docx.toBlob / toBuffer / toUint8Array` | Browser and server serialisation. |
 | `xlsx.tableSheet(workbook, kit, …)` | A finished, branded table on a tab: logo, title, headings, rows, print set-up. For spreadsheets handed to someone, not ones loaded back in. ESM only. |
 | `xlsx.xlsxTheme / applyHeaderRow / applyBodyRows` | The colours and fonts on their own, for a layout `tableSheet` doesn't cover. ESM only. |
-| `template.fillDocx(bytes, bindings)` | Fill a tenant-authored letterhead `.docx` by content-control **tag** (body, headers, footers). No sentinel strings. Templates come from tenant storage, never an app repo. |
 | `preflight.preflightDocx(kit, bytes)` | The six-line brand check on the bytes actually written: `Brand check: ✓ logo ✓ ratio ✓ palette ✓ fonts ✓ flat ✓ footer`. CI runs it on golden documents. Pass `{ logoBytes }` to compare the embedded logo; without it a placed logo reads `– logo (not checked)`, and so does any picture with no label (give `imageRun` a `kind`, or an `ImageRun` an `altText` name). `palette` also fails text that is hard to read on its background. `footer` also fails a second company name or ABN; pass `{ footerCompanies }` for a customer the footer is meant to name. |
 
 ## Consuming
@@ -40,7 +39,7 @@ Versions are not repeated here: read them from each app.
 
 Both `dist/` outputs are committed; CI fails if a fresh build differs. The
 IIFE bundles `docx`, `jszip` and the contract; it excludes `exceljs` on
-purpose (Field has no spreadsheet writer; size budget 600 KB, currently ~480 KB).
+purpose (Field has no spreadsheet writer; size budget 600 KB, currently ~375 KB).
 
 ## Rules baked in
 
@@ -50,6 +49,8 @@ purpose (Field has no spreadsheet writer; size budget 600 KB, currently ~480 KB)
   tenant's colours. A grey document is a visible "finish your brand card".
 - No real tenant's values live in this repo. Tests use synthetic tenants.
 - Logo height comes from stored dimensions. Nothing re-measures at render time.
+- A logo must be a PNG, JPEG, GIF or BMP file, judged by its bytes. SVG and WebP are left out, and preflight
+  says the logo is missing. Photos keep their own shape inside the box asked for.
 - Caller text is cleaned once (`src/text.ts`): line breaks are kept, characters
   Word can't open are removed, null becomes blank.
 - Flat: no gradients, shadows or effects. `preflight` fails on them.

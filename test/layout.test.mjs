@@ -103,15 +103,15 @@ test('dataTable: progress cell renders a proportional bar plus the label, prefli
   assert.equal(result.ok, true, result.line)
 })
 
-const slabKit = { ...acmeKit, palette: { ...acmeKit.palette, primary: '203060', ice: 'C5C8D5' } }
+const slabKit = { ...acmeKit, palette: { ...acmeKit.palette, primary: '22335A', ice: 'C6CBD0' } }
 
 test('softFill: a too-dark ice is replaced by a light tint of the primary; a light ice is kept', () => {
   assert.equal(docx.softFill(acmeKit), acmeKit.palette.ice)
   const soft = docx.softFill(slabKit)
-  assert.notEqual(soft, 'C5C8D5')
+  assert.notEqual(soft, 'C6CBD0')
   assert.match(soft, /^[0-9A-F]{6}$/)
   // 10% primary + 90% white
-  assert.equal(soft, ['20', '30', '60'].map((h) => Math.round(parseInt(h, 16) * 0.1 + 255 * 0.9).toString(16).padStart(2, '0')).join('').toUpperCase())
+  assert.equal(soft, ['22', '33', '5A'].map((h) => Math.round(parseInt(h, 16) * 0.1 + 255 * 0.9).toString(16).padStart(2, '0')).join('').toUpperCase())
 })
 
 test('h3 uses DocH3 and a dark-ice kit renders soft zebra/label/kpi fills, preflight clean', async () => {
@@ -122,7 +122,7 @@ test('h3 uses DocH3 and a dark-ice kit renders soft zebra/label/kpi fills, prefl
   const zip = await JSZip.loadAsync(bytes)
   const xml = await zip.file('word/document.xml').async('string')
   assert.ok(xml.includes('w:val="DocH3"'))
-  assert.ok(!xml.includes('C5C8D5'), 'the grey slab ice is never painted')
+  assert.ok(!xml.includes('C6CBD0'), 'the grey slab ice is never painted')
   assert.ok(xml.includes(`w:fill="${docx.softFill(slabKit)}"`))
   const facts = await preflight.extractFacts(bytes)
   const result = preflight.preflight(slabKit, { ...facts, logoSources: [] })
@@ -153,13 +153,13 @@ test('dataTable: a long table is free to break in the middle', async () => {
   assert.equal((xml.match(/<w:keepNext\/>/g) ?? []).length, 4, 'header + rows 0,1 + row 8 (second-to-last)')
 })
 
-const purpleKit = { ...acmeKit, palette: { ...acmeKit.palette, primary: '7C77B9', deep: '7C77B9', ice: 'C5C8D5', ink: '1A1A2E' } }
+const midKit = { ...acmeKit, palette: { ...acmeKit.palette, primary: '8674B8', deep: '8674B8', ice: 'C6CBD0', ink: '1A1A2E' } }
 
 test('tableHeadFill: a mid-tone brand colour is darkened until header text clears AA; readable fills are untouched', () => {
   assert.equal(docx.tableHeadFill(acmeKit), acmeKit.palette.primary, 'acme primary already readable -> unchanged')
-  const fill = docx.tableHeadFill(purpleKit)
-  assert.notEqual(fill, '7C77B9')
-  const best = Math.max(brand.contrastRatio('FFFFFF', fill), brand.contrastRatio(purpleKit.palette.ink, fill))
+  const fill = docx.tableHeadFill(midKit)
+  assert.notEqual(fill, '8674B8')
+  const best = Math.max(brand.contrastRatio('FFFFFF', fill), brand.contrastRatio(midKit.palette.ink, fill))
   assert.ok(best >= 4.5, `header text contrast ${best.toFixed(2)}`)
   // hue kept: still a purple (blue channel highest, red above green)
   const [r, g, b] = [0, 2, 4].map((i) => parseInt(fill.slice(i, i + 2), 16))
@@ -167,9 +167,9 @@ test('tableHeadFill: a mid-tone brand colour is darkened until header text clear
 })
 
 test('a mid-tone-primary tenant passes the full brand preflight', async () => {
-  const doc = docx.createDocument(purpleKit, { sections: [{ children: [docx.dataTable(purpleKit, { head: ['A', 'B'], rows: [['1', '2']] }), docx.kpiRow(purpleKit, [{ label: 'x', value: '1' }])] }] })
+  const doc = docx.createDocument(midKit, { sections: [{ children: [docx.dataTable(midKit, { head: ['A', 'B'], rows: [['1', '2']] }), docx.kpiRow(midKit, [{ label: 'x', value: '1' }])] }] })
   const bytes = await docx.toUint8Array(doc)
   const facts = await preflight.extractFacts(bytes)
-  const result = preflight.preflight(purpleKit, { ...facts, logoSources: [] })
+  const result = preflight.preflight(midKit, { ...facts, logoSources: [] })
   assert.equal(result.ok, true, result.line)
 })

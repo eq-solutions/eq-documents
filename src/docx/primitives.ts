@@ -31,6 +31,7 @@ import type { LogoAsset, TenantBrandKit } from '@eq-solutions/contracts'
 import { contrastRatio, hexToRgb, luminance, textOn } from '../brand/contrast.js'
 import { cleanLine, cleanText } from '../text.js'
 import { softFill } from './styles.js'
+import { imageKind, imageSize } from '../image.js'
 
 /** Neutral hairline used for table borders in both brand briefs. Not a brand colour. */
 export const HAIRLINE = 'CCCCCC'
@@ -93,14 +94,18 @@ export function pageA4(): NonNullable<ISectionOptions['properties']> {
  *  logo apart from a signature or photo image and grade only the logo's aspect ratio. */
 const KIT_LOGO_ALT_TEXT = { title: 'kit-logo', description: 'kit-logo', name: 'kit-logo' }
 
-/** Emit a logo run at a given display width, deriving height from the STORED aspect ratio. Never re-measures. */
-export function logoRun(asset: LogoAsset, bytes: Uint8Array | ArrayBuffer | Buffer, widthPx: number): ImageRun {
-  const heightPx = Math.round(widthPx / (asset.widthPx / asset.heightPx))
-  const type = asset.mime === 'image/svg+xml' ? 'svg' : asset.mime === 'image/jpeg' ? 'jpg' : 'png'
-  if (type === 'svg') {
-    // docx requires a raster fallback for SVG; consumers should rasterise at upload. Until then, treat as png bytes.
-    return new ImageRun({ type: 'png', data: bytes as Buffer, transformation: { width: widthPx, height: heightPx }, altText: KIT_LOGO_ALT_TEXT })
+/**
+ * Emit a logo run at a given display width, deriving height from the STORED aspect ratio. Never re-measures.
+ * The file type comes from the bytes. A logo Word can't show (SVG, WebP, not an image) is left out with a
+ * warning, never written under the wrong type; preflight then reports the logo as missing.
+ */
+export function logoRun(asset: LogoAsset, bytes: Uint8Array | ArrayBuffer | Buffer, widthPx: number): ImageRun | TextRun {
+  const type = imageKind(bytes)
+  if (!type) {
+    console.warn(`@eq-solutions/documents: logo left out. It is not a PNG, JPEG, GIF or BMP file: ${asset.url.slice(0, 120)}`)
+    return new TextRun('')
   }
+  const heightPx = Math.round(widthPx / (asset.widthPx / asset.heightPx))
   return new ImageRun({ type, data: bytes as Buffer, transformation: { width: widthPx, height: heightPx }, altText: KIT_LOGO_ALT_TEXT })
 }
 
@@ -561,7 +566,7 @@ export interface PhotoGridOptions {
   photos: PhotoGridPhoto[]
   /** Columns per row. Default 2 (the "2-up" grid both current generators use). */
   columns?: number
-  /** Display box per photo. Defaults match docx-builder.js's imgRun default for photos (3"×2.25" @96dpi). */
+  /** Box each photo is fitted inside, keeping its own shape. Defaults match docx-builder.js's imgRun default for photos (3"×2.25" @96dpi). */
   photoWidthPx?: number
   photoHeightPx?: number
 }
@@ -570,8 +575,12 @@ function photoCell(photo: PhotoGridPhoto | undefined, widthPx: number, heightPx:
   if (!photo) {
     return new TableCell({ width: { size: widthPct, type: WidthType.PERCENTAGE }, borders: noBorders, children: [new Paragraph('')] })
   }
+  // Fit inside the box at the photo's own shape. A photo whose size can't be read fills the box.
+  const own = imageSize(photo.bytes)
+  const scale = own ? Math.min(widthPx / own.width, heightPx / own.height) : 0
+  const size = own ? { widthPx: Math.round(own.width * scale), heightPx: Math.round(own.height * scale) } : { widthPx, heightPx }
   const children: Paragraph[] = [
-    new Paragraph({ alignment: AlignmentType.CENTER, children: [imageRun({ bytes: photo.bytes, mime: photo.mime, widthPx, heightPx, kind: 'photo', alt: photo.caption })] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, children: [imageRun({ bytes: photo.bytes, mime: photo.mime, ...size, kind: 'photo', alt: photo.caption })] }),
   ]
   if (photo.caption) children.push(new Paragraph({ style: 'DocSmall', alignment: AlignmentType.CENTER, children: textRuns(photo.caption) }))
   return new TableCell({ width: { size: widthPct, type: WidthType.PERCENTAGE }, borders: noBorders, children })

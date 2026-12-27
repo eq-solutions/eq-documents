@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
 import * as X from 'docx'
-import { docx, preflight, template, xlsx, brand } from '../dist/documents.esm.js'
+import { docx, preflight, xlsx, brand } from '../dist/documents.esm.js'
 import { acmeKit, PNG_1x1 } from './fixtures.mjs'
 
 const build = (kit, children, opts = {}) => docx.toUint8Array(docx.createDocument(kit, { ...opts, sections: [{ children }] }))
@@ -76,22 +76,11 @@ test('4 ratio: a dark logo with its own shape passes; a stretched one still fail
 })
 
 test('5 xlsx: header text clears AA on a mid-tone brand colour, with the same fill as Word', () => {
-  const kit = { ...acmeKit, palette: { ...acmeKit.palette, primary: '7C77B9', ink: '1A1A2E' } }
+  const kit = { ...acmeKit, palette: { ...acmeKit.palette, primary: '8674B8', ink: '1A1A2E' } }
   const theme = xlsx.xlsxTheme(kit)
   const fill = theme.headerFill.fgColor.argb.slice(2)
   assert.equal(fill, docx.tableHeadFill(kit))
   assert.ok(brand.contrastRatio(fill, theme.headerFont.color.argb.slice(2)) >= 4.5)
-})
-
-test('6 template: dollar patterns in a value are written literally, in fields and loops', () => {
-  const sdt = (tag, inner) => `<w:sdt><w:sdtPr><w:tag w:val="${tag}"/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`
-  const field = sdt('T', '<w:r><w:t>OLD</w:t></w:r>')
-  for (const value of ["Revenue ($'000)", 'A$$B', '$&', '$`x', '$1,200']) {
-    const want = `<w:sdtContent><w:r><w:t xml:space="preserve">${template.escapeXml(value)}</w:t></w:r></w:sdtContent>`
-    assert.ok(template.replaceSdtByTag(field, 'T', value).xml.includes(want), value)
-    const loop = template.replaceLoopByTag(sdt('L', `<w:tr>${field}</w:tr>`), 'L', [{ T: value }]).xml
-    assert.ok(loop.includes(want) && !loop.includes('OLD'), `loop ${value}`)
-  }
 })
 
 test('7 line breaks survive in every primitive that takes free text', async () => {
@@ -123,7 +112,6 @@ test('8 characters Word cannot open are removed from every part; tabs are kept',
     assert.doesNotMatch(await zip.file(name).async('string'), /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/, name)
   }
   assert.ok((await documentXml(bytes)).includes('abcde\tf'))
-  assert.equal(template.escapeXml('a\u0008b'), 'ab')
 })
 
 test('8 Word\'s own soft line break (pasted text) becomes a line break, not a lost one', async () => {
