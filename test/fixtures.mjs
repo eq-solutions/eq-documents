@@ -1,6 +1,28 @@
 // Synthetic tenants only. No real tenant's values live in this repo — a real
 // tenant's brand is that tenant's row in canonical, not test data.
+import { readFileSync } from 'node:fs'
 import { NEUTRAL_BRAND_KIT } from '@eq-solutions/contracts'
+
+/** The pixels a camera saves for each EXIF orientation of one upright picture with four different corners. */
+export const turnedPixels = (orientation) => readFileSync(new URL(`../proof/turned/${orientation}.jpg`, import.meta.url))
+
+/** A JPEG marked with an EXIF orientation, as a camera writes it. `little` picks the byte order. */
+export function tagged(jpg, orientation, little = false) {
+  const tiff = Buffer.alloc(26)
+  tiff.write(little ? 'II' : 'MM', 0, 'latin1')
+  const u16 = (v, at) => (little ? tiff.writeUInt16LE(v, at) : tiff.writeUInt16BE(v, at))
+  const u32 = (v, at) => (little ? tiff.writeUInt32LE(v, at) : tiff.writeUInt32BE(v, at))
+  u16(42, 2)
+  u32(8, 4) // where the one-entry directory starts
+  u16(1, 8)
+  u16(0x0112, 10) // Orientation, a SHORT, one value
+  u16(3, 12)
+  u32(1, 14)
+  u16(orientation, 18)
+  const body = Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff])
+  const app1 = Buffer.concat([Buffer.from([0xff, 0xe1, (body.length + 2) >> 8, (body.length + 2) & 255]), body])
+  return Buffer.concat([jpg.subarray(0, 2), app1, jpg.subarray(2)])
+}
 
 export const acmeTenant = { id: '00000000-0000-0000-0000-00000000acc1', slug: 'acme', name: 'Acme', legalName: 'Acme Pty Ltd' }
 

@@ -189,7 +189,19 @@ export function preflight(kit: TenantBrandKit, facts: DocumentFacts, opts: Prefl
 const HEX_ATTR = /w:(?:color|fill|themeColor)="([0-9A-Fa-f]{6}|auto)"/g
 const TEXT_COLOUR = /<w:color\b[^>]*\bw:val="([0-9A-Fa-f]{6}|auto)"/g
 const FONT_ATTR = /w:(?:ascii|hAnsi|cs|eastAsia)="([^"]+)"/g
-const EFFECT_TAGS = /<w:(?:shadow|glow|reflection|effect|gradFill|outline|emboss|imprint)[\s/>]|<a:gradFill|<a:effectLst>\s*<a:/
+// Four ways a file can carry an effect: classic Word, Word 2010 text effects (w14), drawings (a) and old shapes (v).
+const EFFECT_TAGS = new RegExp(
+  [
+    /<w:(?:shadow|glow|reflection|effect|gradFill|outline|emboss|imprint)[\s/>]/,
+    /<w14:(?:shadow|glow|reflection|gradFill|props3d|scene3d)[\s/>]/,
+    // A text outline saved as "no fill" draws nothing.
+    /<w14:textOutline(?:\s[^>]*)?(?<!\/)>(?:(?!<\/w14:textOutline>)[\s\S])*?<w14:(?:solidFill|gradFill)/,
+    /<a:gradFill|<a:(?:effectLst|effectDag)(?:\s[^>]*)?(?<!\/)>\s*<a:/,
+    /<v:shadow\b[^>]*\bon="(?:t|true)"|<v:fill\b[^>]*\btype="gradient/,
+  ].map((r) => r.source).join('|'),
+)
+// Colours that are not w:color / w:fill: drawing shapes and lines, w14 text fills, old VML shapes.
+const DRAWING_HEX = /<(?:a:srgbClr val|w14:srgbClr w14:val)="([0-9A-Fa-f]{6})"|\b(?:fill|stroke)color="#([0-9A-Fa-f]{6})"/g
 // Whole <w:drawing> blocks, so an extent can be paired with its own docPr — a
 // signature or photo (primitives.ts's imageRun, no altText) carries no
 // docPr name and must never be graded as a logo's aspect ratio.
@@ -241,6 +253,7 @@ export async function extractFacts(docx: Uint8Array | ArrayBuffer | Blob): Promi
   for (const part of parts) {
     const xml = await zip.file(part)!.async('string')
     for (const m of xml.matchAll(HEX_ATTR)) usedHex.add(m[1].toUpperCase())
+    for (const m of xml.matchAll(DRAWING_HEX)) usedHex.add((m[1] ?? m[2]).toUpperCase())
     for (const m of (part === 'word/styles.xml' ? kitStyles(xml) : xml).matchAll(TEXT_COLOUR)) usedHex.add(m[1].toUpperCase())
     for (const m of xml.matchAll(FONT_ATTR)) usedFonts.add(m[1])
     if (EFFECT_TAGS.test(xml)) hasEffects = true

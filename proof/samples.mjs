@@ -3,13 +3,14 @@
 //   out/files/*           other ways a Word file gets built; validated only
 //   out/sheet-*.xlsx      a branded spreadsheet for a dark and a pale brand; validated and pictured
 //   out/broken/*          deliberately faulty; the validator must reject each one
+//   out/turned/*          the eight ways a camera saves a photo, and the same pictures upright: they must draw alike
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import ExcelJS from 'exceljs'
 import JSZip from 'jszip'
 import { PNG } from 'pngjs'
 import { Footer, Header, ImageRun, Paragraph } from 'docx'
 import { docx, preflight, xlsx } from '../dist/documents.esm.js'
-import { acmeKit, neutralKit, paleTextKit, skyKit } from '../test/fixtures.mjs'
+import { acmeKit, neutralKit, paleTextKit, skyKit, tagged, turnedPixels } from '../test/fixtures.mjs'
 
 const OUT = new URL('./out/', import.meta.url)
 
@@ -80,6 +81,12 @@ function mixedPictures() {
   })
 }
 
+/** Eight photos, each from `bytes(orientation)`. The captions match, so only the pictures can differ. */
+function turned(bytes) {
+  const photos = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ bytes: bytes(n), mime: 'image/jpeg', caption: `Rotation ${n}` }))
+  return docx.createDocument(acmeKit, { sections: [{ children: [docx.photoGrid(acmeKit, { photos })] }] })
+}
+
 /** Two pictures sharing one id: the fault fixed in v0.1.17. */
 async function duplicatePictureIds(bytes) {
   const zip = await JSZip.loadAsync(bytes)
@@ -109,7 +116,7 @@ async function badFill(bytes) {
 }
 
 await rm(OUT, { recursive: true, force: true })
-for (const dir of ['', 'files/', 'broken/']) await mkdir(new URL(dir, OUT), { recursive: true })
+for (const dir of ['', 'files/', 'broken/', 'turned/']) await mkdir(new URL(dir, OUT), { recursive: true })
 const save = (name, bytes) => writeFile(new URL(name, OUT), bytes)
 
 for (const [name, kit] of Object.entries({ dark: acmeKit, sky: skyKit, pale: paleTextKit, neutral: neutralKit })) {
@@ -126,3 +133,5 @@ for (const [name, kit] of Object.entries({ dark: acmeKit, pale: paleTextKit })) 
   if (name === 'dark') await save('broken/bad-fill.xlsx', await badFill(bytes))
 }
 await save('files/mixed-pictures.docx', await docx.toUint8Array(mixedPictures()))
+await save('turned/phone.docx', await docx.toUint8Array(turned((n) => tagged(turnedPixels(n), n))))
+await save('turned/upright.docx', await docx.toUint8Array(turned(() => turnedPixels(1))))

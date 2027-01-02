@@ -31,7 +31,7 @@ import type { LogoAsset, TenantBrandKit } from '@eq-solutions/contracts'
 import { contrastRatio, hexToRgb, luminance, textOn } from '../brand/contrast.js'
 import { cleanLine, cleanText } from '../text.js'
 import { softFill } from './styles.js'
-import { imageKind, imageSize } from '../image.js'
+import { imageKind, imageOrientation, imageSize, withoutOrientation } from '../image.js'
 
 /** Neutral hairline used for table borders in both brand briefs. Not a brand colour. */
 export const HAIRLINE = 'CCCCCC'
@@ -126,6 +126,17 @@ export interface ImageRunOptions {
   alt?: string
 }
 
+/** What Word must do to the stored pixels for each EXIF orientation. It flips first, then turns clockwise. */
+const EXIF_TURNS: Record<number, { rotation?: number; flip?: { horizontal?: boolean; vertical?: boolean } }> = {
+  2: { flip: { horizontal: true } },
+  3: { rotation: 180 },
+  4: { flip: { vertical: true } },
+  5: { rotation: 270, flip: { horizontal: true } },
+  6: { rotation: 90 },
+  7: { rotation: 90, flip: { horizontal: true } },
+  8: { rotation: 270 },
+}
+
 /**
  * Generic inline image run at a caller-given display size — unlike logoRun,
  * takes no LogoAsset and does no aspect-ratio derivation; the caller decides
@@ -133,14 +144,19 @@ export interface ImageRunOptions {
  * at a fixed EMU size regardless of the source image's own dimensions).
  * Never tagged `kit-logo`, so preflight's logo checks ignore it. Without a
  * `kind` or `alt` it is an unlabelled picture and the logo check says so.
+ * The size is the space taken on the page. A JPEG tagged as turned or mirrored is put upright inside it.
  */
 export function imageRun(opts: ImageRunOptions): ImageRun {
   const kind = opts.kind ?? (opts.alt ? 'picture' : undefined)
   const description = cleanLine(opts.alt) || (kind ?? '')
+  const orientation = imageOrientation(opts.bytes)
+  const turn = EXIF_TURNS[orientation]
+  // Word sizes a picture before turning it, so a quarter turn is given its width and height the other way round.
+  const [width, height] = orientation > 4 ? [opts.heightPx, opts.widthPx] : [opts.widthPx, opts.heightPx]
   return new ImageRun({
     type: imageType(opts.mime),
-    data: opts.bytes as Buffer,
-    transformation: { width: opts.widthPx, height: opts.heightPx },
+    data: (turn ? withoutOrientation(opts.bytes) : opts.bytes) as Buffer,
+    transformation: { width, height, ...turn },
     altText: kind ? { name: `kit-${kind}`, title: kind, description } : undefined,
   })
 }
