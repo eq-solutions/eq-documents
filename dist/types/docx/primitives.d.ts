@@ -74,6 +74,7 @@ export interface ImageRunOptions {
  * at a fixed EMU size regardless of the source image's own dimensions).
  * Never tagged `kit-logo`, so preflight's logo checks ignore it. Without a
  * `kind` or `alt` it is an unlabelled picture and the logo check says so.
+ * The size is the space taken on the page. A JPEG tagged as turned or mirrored is put upright inside it.
  */
 export declare function imageRun(opts: ImageRunOptions): ImageRun;
 export interface MastheadOptions {

@@ -51,6 +51,8 @@ purpose (Field has no spreadsheet writer; size budget 600 KB, currently ~375 KB)
 - Logo height comes from stored dimensions. Nothing re-measures at render time.
 - A logo must be a PNG, JPEG, GIF or BMP file, judged by its bytes. SVG and WebP are left out, and preflight
   says the logo is missing. Photos keep their own shape inside the box asked for.
+- A JPEG a camera saved turned or mirrored (its EXIF orientation tag) is shown upright. Word ignores the tag,
+  so the picture is turned in the file and the tag in the embedded copy is set to "leave as is".
 - Caller text is cleaned once (`src/text.ts`): line breaks are kept, characters
   Word can't open are removed, null becomes blank.
 - Flat: no gradients, shadows or effects. `preflight` fails on them.

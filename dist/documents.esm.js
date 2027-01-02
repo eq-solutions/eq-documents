@@ -437,6 +437,42 @@ function jpegSize(v) {
   }
   return void 0;
 }
+function orientationAt(v) {
+  if (v.byteLength < 4 || v.getUint16(0) !== 65496) return void 0;
+  let i = 2;
+  while (i + 4 <= v.byteLength && v.getUint8(i) === 255) {
+    const marker = v.getUint8(i + 1);
+    if (marker === 255) i += 1;
+    else if (marker === 1 || marker >= 208 && marker <= 216) i += 2;
+    else if (marker === 218) return void 0;
+    else {
+      if (marker === 225 && i + 18 <= v.byteLength && v.getUint32(i + 4) === 1165519206 && v.getUint16(i + 8) === 0) {
+        const tiff = i + 10;
+        const little = v.getUint16(tiff) === 18761;
+        const ifd = tiff + v.getUint32(tiff + 4, little);
+        const count = ifd + 2 <= v.byteLength ? v.getUint16(ifd, little) : 0;
+        for (let n = 0, e = ifd + 2; n < count && e + 12 <= v.byteLength; n++, e += 12) {
+          if (v.getUint16(e, little) === 274) return { at: e + 8, little };
+        }
+      }
+      i += 2 + v.getUint16(i + 2);
+    }
+  }
+  return void 0;
+}
+function imageOrientation(bytes) {
+  const v = view(bytes);
+  const tag = orientationAt(v);
+  const value = tag ? v.getUint16(tag.at, tag.little) : 1;
+  return value >= 1 && value <= 8 ? value : 1;
+}
+function withoutOrientation(bytes) {
+  const source = view(bytes);
+  const copy = new Uint8Array(new Uint8Array(source.buffer, source.byteOffset, source.byteLength));
+  const tag = orientationAt(view(copy));
+  if (tag) view(copy).setUint16(tag.at, 1, tag.little);
+  return copy;
+}
 function imageSize(bytes) {
   const v = view(bytes);
   const kind = imageKind(bytes);
@@ -445,7 +481,8 @@ function imageSize(bytes) {
   else if (kind === "gif" && v.byteLength >= 10) size = { width: v.getUint16(6, true), height: v.getUint16(8, true) };
   else if (kind === "bmp" && v.byteLength >= 26) size = { width: v.getInt32(18, true), height: Math.abs(v.getInt32(22, true)) };
   else if (kind === "jpg") size = jpegSize(v);
-  return size && size.width > 0 && size.height > 0 ? size : void 0;
+  if (!size || size.width <= 0 || size.height <= 0) return void 0;
+  return imageOrientation(bytes) > 4 ? { width: size.height, height: size.width } : size;
 }
 
 // src/docx/primitives.ts
@@ -482,13 +519,25 @@ function logoRun(asset, bytes, widthPx) {
 function imageType(mime) {
   return mime === "image/jpeg" ? "jpg" : mime.slice("image/".length);
 }
+var EXIF_TURNS = {
+  2: { flip: { horizontal: true } },
+  3: { rotation: 180 },
+  4: { flip: { vertical: true } },
+  5: { rotation: 270, flip: { horizontal: true } },
+  6: { rotation: 90 },
+  7: { rotation: 90, flip: { horizontal: true } },
+  8: { rotation: 270 }
+};
 function imageRun(opts) {
   const kind = opts.kind ?? (opts.alt ? "picture" : void 0);
   const description = cleanLine(opts.alt) || (kind ?? "");
+  const orientation = imageOrientation(opts.bytes);
+  const turn = EXIF_TURNS[orientation];
+  const [width, height] = orientation > 4 ? [opts.heightPx, opts.widthPx] : [opts.widthPx, opts.heightPx];
   return new ImageRun({
     type: imageType(opts.mime),
-    data: opts.bytes,
-    transformation: { width: opts.widthPx, height: opts.heightPx },
+    data: turn ? withoutOrientation(opts.bytes) : opts.bytes,
+    transformation: { width, height, ...turn },
     altText: kind ? { name: `kit-${kind}`, title: kind, description } : void 0
   });
 }

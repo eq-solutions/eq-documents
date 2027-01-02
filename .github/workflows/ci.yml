@@ -46,7 +46,7 @@ jobs:
       - name: Microsoft's Open XML validator finds no errors
         run: |
           dotnet build proof/validator -v q -o proof/out/validator-bin
-          dotnet proof/out/validator-bin/validator.dll proof/out/*.docx proof/out/*.xlsx proof/out/files/*.docx
+          dotnet proof/out/validator-bin/validator.dll proof/out/*.docx proof/out/*.xlsx proof/out/files/*.docx proof/out/turned/*.docx
       - name: The validator still rejects a file with a known fault
         run: |
           for f in proof/out/broken/*; do
@@ -70,4 +70,5 @@ jobs:
             proof/out/*.xlsx
             proof/out/pages/*.png
             proof/out/differences/*.png
+            proof/out/turned-pages/*.png
           retention-days: 14
