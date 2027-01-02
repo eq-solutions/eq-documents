@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import JSZip from 'jszip'
-import { docx } from '../dist/documents.esm.js'
+import { docx, preflight } from '../dist/documents.esm.js'
 import { acmeKit, tagged, turnedPixels } from './fixtures.mjs'
 
 const build = (children) => docx.toUint8Array(docx.createDocument(acmeKit, { sections: [{ children }] }))
@@ -66,4 +66,61 @@ test('a damaged orientation header is left alone, not an error', async () => {
     const { xml } = await open(await build([docx.photoGrid(acmeKit, { photos: [{ bytes, mime: 'image/jpeg' }] })]))
     assert.equal(turn(xml).rotation, 0)
   }
+})
+
+/** The brand check on a clean document with `xml` added to its body. */
+async function checked(xml) {
+  const zip = await JSZip.loadAsync(await build([docx.body('Text')]))
+  const before = await zip.file('word/document.xml').async('string')
+  const after = before.replace('<w:body>', `<w:body>${xml}`)
+  assert.notEqual(after, before, 'the edit under test took effect')
+  zip.file('word/document.xml', after)
+  const result = await preflight.preflightDocx(acmeKit, await zip.generateAsync({ type: 'uint8array' }))
+  return Object.fromEntries(result.checks.map((c) => [c.id, c]))
+}
+const run = (props) => `<w:p><w:r><w:rPr>${props}</w:rPr><w:t>x</w:t></w:r></w:p>`
+const shape = (props) => `<w:p><w:r><w:drawing><wps:spPr>${props}</wps:spPr></w:drawing></w:r></w:p>`
+
+test('flat: newer Word, drawing and old-shape effects are all caught', async () => {
+  for (const xml of [
+    run('<w14:shadow w14:blurRad="50800" w14:dist="38100"><w14:srgbClr w14:val="1F4E79"/></w14:shadow>'),
+    run('<w14:glow w14:rad="63500"><w14:srgbClr w14:val="1F4E79"/></w14:glow>'),
+    run('<w14:reflection w14:blurRad="6350"/>'),
+    run('<w14:textFill><w14:gradFill><w14:gsLst/></w14:gradFill></w14:textFill>'),
+    run('<w14:textOutline w14:w="9525"><w14:solidFill><w14:srgbClr w14:val="1F4E79"/></w14:solidFill></w14:textOutline>'),
+    run('<w14:props3d w14:extrusionH="57150"/>'),
+    shape('<a:effectDag type="sib"><a:grayscl/></a:effectDag>'),
+    shape('<a:effectLst><a:outerShdw blurRad="50800"/></a:effectLst>'),
+    '<w:p><w:r><w:pict><v:rect><v:shadow on="t" color="black"/></v:rect></w:pict></w:r></w:p>',
+    '<w:p><w:r><w:pict><v:rect><v:fill type="gradient" angle="90"/></v:rect></w:pict></w:r></w:p>',
+  ]) {
+    assert.equal((await checked(xml)).flat.pass, false, xml)
+  }
+})
+
+test('flat: things that draw nothing do not fail it', async () => {
+  for (const xml of [
+    run('<w14:textOutline w14:w="0"><w14:noFill/></w14:textOutline>'),
+    run('<w14:textOutline w14:w="0"/><w14:textFill><w14:solidFill><w14:srgbClr w14:val="1F4E79"/></w14:solidFill></w14:textFill>'),
+    shape('<a:effectLst/>'),
+    shape('<a:effectLst></a:effectLst>'),
+    '<w:p><w:r><w:pict><v:rect><v:shadow on="f"/></v:rect></w:pict></w:r></w:p>',
+  ]) {
+    assert.equal((await checked(xml)).flat.pass, true, xml)
+  }
+})
+
+test('palette: an off-brand shape, line or text fill is named; a brand one is not', async () => {
+  for (const xml of [
+    shape('<a:solidFill><a:srgbClr val="FF00FF"/></a:solidFill>'),
+    shape('<a:ln><a:solidFill><a:srgbClr val="FF00FF"/></a:solidFill></a:ln>'),
+    run('<w14:textFill><w14:solidFill><w14:srgbClr w14:val="FF00FF"/></w14:solidFill></w14:textFill>'),
+    '<w:p><w:r><w:pict><v:rect fillcolor="#ff00ff"/></w:pict></w:r></w:p>',
+    '<w:p><w:r><w:pict><v:rect strokecolor="#FF00FF"/></w:pict></w:r></w:p>',
+  ]) {
+    const { palette } = await checked(xml)
+    assert.equal(palette.pass, false, xml)
+    assert.match(palette.detail, /FF00FF/)
+  }
+  assert.equal((await checked(shape('<a:solidFill><a:srgbClr val="1F4E79"/></a:solidFill>'))).palette.pass, true)
 })

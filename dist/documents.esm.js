@@ -1257,7 +1257,17 @@ function preflight(kit, facts, opts = {}) {
 var HEX_ATTR = /w:(?:color|fill|themeColor)="([0-9A-Fa-f]{6}|auto)"/g;
 var TEXT_COLOUR = /<w:color\b[^>]*\bw:val="([0-9A-Fa-f]{6}|auto)"/g;
 var FONT_ATTR = /w:(?:ascii|hAnsi|cs|eastAsia)="([^"]+)"/g;
-var EFFECT_TAGS = /<w:(?:shadow|glow|reflection|effect|gradFill|outline|emboss|imprint)[\s/>]|<a:gradFill|<a:effectLst>\s*<a:/;
+var EFFECT_TAGS = new RegExp(
+  [
+    /<w:(?:shadow|glow|reflection|effect|gradFill|outline|emboss|imprint)[\s/>]/,
+    /<w14:(?:shadow|glow|reflection|gradFill|props3d|scene3d)[\s/>]/,
+    // A text outline saved as "no fill" draws nothing.
+    /<w14:textOutline(?:\s[^>]*)?(?<!\/)>(?:(?!<\/w14:textOutline>)[\s\S])*?<w14:(?:solidFill|gradFill)/,
+    /<a:gradFill|<a:(?:effectLst|effectDag)(?:\s[^>]*)?(?<!\/)>\s*<a:/,
+    /<v:shadow\b[^>]*\bon="(?:t|true)"|<v:fill\b[^>]*\btype="gradient/
+  ].map((r) => r.source).join("|")
+);
+var DRAWING_HEX = /<(?:a:srgbClr val|w14:srgbClr w14:val)="([0-9A-Fa-f]{6})"|\b(?:fill|stroke)color="#([0-9A-Fa-f]{6})"/g;
 var DRAWING_BLOCK = /<w:drawing>[\s\S]*?<\/w:drawing>/g;
 var KIT_LOGO_DOC_PR = /<wp:docPr[^>]*\bname="kit-logo"/;
 var DOC_PR_NAME = /<wp:docPr[^>]*\bname="([^"]*)"/;
@@ -1294,6 +1304,7 @@ async function extractFacts(docx) {
   for (const part of parts) {
     const xml = await zip.file(part).async("string");
     for (const m of xml.matchAll(HEX_ATTR)) usedHex.add(m[1].toUpperCase());
+    for (const m of xml.matchAll(DRAWING_HEX)) usedHex.add((m[1] ?? m[2]).toUpperCase());
     for (const m of (part === "word/styles.xml" ? kitStyles(xml) : xml).matchAll(TEXT_COLOUR)) usedHex.add(m[1].toUpperCase());
     for (const m of xml.matchAll(FONT_ATTR)) usedFonts.add(m[1]);
     if (EFFECT_TAGS.test(xml)) hasEffects = true;
